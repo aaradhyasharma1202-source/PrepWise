@@ -1,0 +1,354 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import StudyCard from '../components/StudyCard';
+import {
+  user,
+  subjects,
+  studySessions,
+  weeklyStats,
+  getGreeting,
+  daysUntil,
+  formatDateShort,
+  getOverallProgress,
+} from '../data/data';
+import { motivationQuotes } from '../data/motivationQuotes';
+import {
+  Sparkles,
+  Flame,
+  Calendar,
+  Clock,
+  CheckCircle2,
+  TrendingUp,
+  ArrowRight,
+  RefreshCw,
+  Timer,
+  Award,
+} from 'lucide-react';
+import { fireCelebration } from '../utils/confetti';
+
+export default function Dashboard({ onOpenTimer }) {
+  const [sessions, setSessions] = useState(studySessions);
+  const [sessionFilter, setSessionFilter] = useState('all'); // all, pending, completed
+  const [quoteIdx, setQuoteIdx] = useState(0);
+
+  const todaySessions = sessions
+    .filter((s) => {
+      const d = new Date(s.date);
+      const today = new Date();
+      return (
+        d.getFullYear() === today.getFullYear() &&
+        d.getMonth() === today.getMonth() &&
+        d.getDate() === today.getDate()
+      );
+    })
+    .sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  const filteredTodaySessions = todaySessions.filter((s) => {
+    if (sessionFilter === 'pending') return !s.completed;
+    if (sessionFilter === 'completed') return s.completed;
+    return true;
+  });
+
+  const completedTodayCount = todaySessions.filter((s) => s.completed).length;
+  const nearestExam = [...subjects].sort(
+    (a, b) => new Date(a.examDate) - new Date(b.examDate)
+  )[0];
+  const nearestExamDays = nearestExam ? daysUntil(nearestExam.examDate) : null;
+  const overallProgress = getOverallProgress();
+  const todayCount = todaySessions.length;
+
+  function handleToggleComplete(id) {
+    setSessions((prev) =>
+      prev.map((s) => {
+        if (s.id === id) {
+          const updated = !s.completed;
+          return { ...s, completed: updated };
+        }
+        return s;
+      })
+    );
+  }
+
+  function handleMarkAllDone() {
+    setSessions((prev) =>
+      prev.map((s) => {
+        const d = new Date(s.date);
+        const today = new Date();
+        if (
+          d.getFullYear() === today.getFullYear() &&
+          d.getMonth() === today.getMonth() &&
+          d.getDate() === today.getDate()
+        ) {
+          return { ...s, completed: true };
+        }
+        return s;
+      })
+    );
+    fireCelebration();
+  }
+
+  const nextQuote = () => {
+    setQuoteIdx((prev) => (prev + 1) % motivationQuotes.length);
+  };
+
+  const currentQuote = motivationQuotes[quoteIdx];
+  const upcomingExams = [...subjects]
+    .sort((a, b) => new Date(a.examDate) - new Date(b.examDate))
+    .slice(0, 4);
+
+  return (
+    <div className="dashboard-page animate-in">
+      {/* Hero Welcome Banner */}
+      <div className="dashboard-hero">
+        <div className="hero-content">
+          <div className="hero-badge">
+            <Sparkles size={13} /> Daily Study Dashboard
+          </div>
+          <h1 className="hero-title">
+            {getGreeting()}, {user.name}
+          </h1>
+          <p className="hero-subtitle">
+            {todayCount > 0
+              ? `You have ${todayCount} study sessions scheduled today (${completedTodayCount} completed).`
+              : "No study sessions scheduled for today. Relax or plan ahead!"}
+          </p>
+
+          {/* Motivation Quote Box */}
+          <div className="hero-quote-card">
+            <div className="quote-body">
+              <span className="quote-tag">{currentQuote.tag}</span>
+              <p className="quote-text">“{currentQuote.text}”</p>
+              <span className="quote-author">— {currentQuote.author}</span>
+            </div>
+            <button
+              className="btn-quote-refresh"
+              onClick={nextQuote}
+              title="Get another quote"
+            >
+              <RefreshCw size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Hero Urgency / Exam Countdown Card */}
+        {nearestExam && (
+          <div className="hero-exam-card">
+            <div className="exam-card-badge">
+              <Flame size={13} /> Nearest Exam
+            </div>
+            <div className="exam-card-subject">{nearestExam.name}</div>
+            <div className="exam-card-name">{nearestExam.fullName}</div>
+            <div className="exam-card-days-box">
+              <span className="days-number">{nearestExamDays}</span>
+              <span className="days-label">Days Left</span>
+            </div>
+            <Link to={`/subjects/${nearestExam.id}`} className="exam-card-btn">
+              <span>View Topics</span>
+              <ArrowRight size={13} />
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Stats Cards Grid */}
+      <div className="stats-cards-grid">
+        <div className="stat-card stat-primary">
+          <div className="stat-card-icon">
+            <CheckCircle2 size={20} />
+          </div>
+          <div className="stat-card-info">
+            <span className="stat-card-num">{completedTodayCount}/{todayCount}</span>
+            <span className="stat-card-title">Today's Sessions Done</span>
+          </div>
+          <div className="stat-card-bar">
+            <div
+              className="stat-card-bar-fill"
+              style={{ width: `${todayCount > 0 ? (completedTodayCount / todayCount) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="stat-card stat-purple">
+          <div className="stat-card-icon">
+            <Clock size={20} />
+          </div>
+          <div className="stat-card-info">
+            <span className="stat-card-num">{weeklyStats.hoursStudied}h</span>
+            <span className="stat-card-title">Studied This Week</span>
+          </div>
+          <span className="stat-card-trend">+2.5h from last week</span>
+        </div>
+
+        <div className="stat-card stat-emerald">
+          <div className="stat-card-icon">
+            <TrendingUp size={20} />
+          </div>
+          <div className="stat-card-info">
+            <span className="stat-card-num">{overallProgress}%</span>
+            <span className="stat-card-title">Overall Prep Progress</span>
+          </div>
+          <div className="stat-card-bar">
+            <div
+              className="stat-card-bar-fill emerald"
+              style={{ width: `${overallProgress}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="stat-card stat-amber">
+          <div className="stat-card-icon">
+            <Flame size={20} />
+          </div>
+          <div className="stat-card-info">
+            <span className="stat-card-num">4 Days</span>
+            <span className="stat-card-title">Study Streak</span>
+          </div>
+          <span className="stat-card-trend">Active Study Streak</span>
+        </div>
+      </div>
+
+      {/* Main Grid: Today's Plan & Upcoming Exams */}
+      <div className="dashboard-grid-sections">
+        {/* Left Column: Today's Plan */}
+        <div className="dashboard-main-col">
+          <div className="section-card">
+            <div className="section-card-header">
+              <div className="section-title-wrap">
+                <div className="section-icon-dot" />
+                <h2 className="section-title">Today's Study Plan</h2>
+                <span className="section-count-badge">{todaySessions.length}</span>
+              </div>
+
+              {/* Filter Tabs */}
+              <div className="session-filter-group">
+                <button
+                  className={`filter-chip ${sessionFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setSessionFilter('all')}
+                >
+                  All ({todaySessions.length})
+                </button>
+                <button
+                  className={`filter-chip ${sessionFilter === 'pending' ? 'active' : ''}`}
+                  onClick={() => setSessionFilter('pending')}
+                >
+                  Pending ({todaySessions.filter((s) => !s.completed).length})
+                </button>
+                <button
+                  className={`filter-chip ${sessionFilter === 'completed' ? 'active' : ''}`}
+                  onClick={() => setSessionFilter('completed')}
+                >
+                  Done ({completedTodayCount})
+                </button>
+              </div>
+            </div>
+
+            {/* Session List */}
+            {filteredTodaySessions.length > 0 ? (
+              <div className="session-list-container">
+                {filteredTodaySessions.map((session) => (
+                  <StudyCard
+                    key={session.id}
+                    session={session}
+                    onToggleComplete={handleToggleComplete}
+                    onOpenTimer={onOpenTimer}
+                  />
+                ))}
+
+                {completedTodayCount < todayCount && (
+                  <div className="session-list-footer">
+                    <button
+                      className="btn-mark-all-done"
+                      onClick={handleMarkAllDone}
+                    >
+                      <Award size={15} /> Mark All Today's Sessions Complete
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="empty-state-card">
+                <div className="empty-icon-box">
+                  <CheckCircle2 size={28} />
+                </div>
+                <h3>
+                  {sessionFilter === 'pending'
+                    ? 'All sessions for today are completed!'
+                    : 'No sessions match this filter.'}
+                </h3>
+                <p>Great job staying on top of your preparation schedule.</p>
+                <Link to="/planner" className="btn btn-primary" style={{ marginTop: '12px' }}>
+                  Open Planner
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Upcoming Exams & Quick Focus */}
+        <div className="dashboard-side-col">
+          {/* Quick Focus Widget */}
+          <div className="focus-quick-banner">
+            <div className="focus-quick-content">
+              <div className="focus-quick-icon">
+                <Timer size={20} />
+              </div>
+              <div>
+                <h4>Focus Sprint</h4>
+                <p>Start a 25-minute Pomodoro study block.</p>
+              </div>
+            </div>
+            <button
+              className="btn btn-focus-start"
+              onClick={() => onOpenTimer && onOpenTimer('Dashboard Focus Sprint')}
+            >
+              Start Timer
+            </button>
+          </div>
+
+          {/* Upcoming Exams List */}
+          <div className="section-card">
+            <div className="section-card-header">
+              <div className="section-title-wrap">
+                <Calendar size={16} className="text-secondary" />
+                <h2 className="section-title">Exam Schedule</h2>
+              </div>
+              <Link to="/subjects" className="section-header-link">
+                View All
+              </Link>
+            </div>
+
+            <div className="exam-cards-list">
+              {upcomingExams.map((sub) => {
+                const days = daysUntil(sub.examDate);
+                let urgency = 'normal';
+                if (days <= 5) urgency = 'urgent';
+                else if (days <= 10) urgency = 'soon';
+
+                return (
+                  <Link
+                    to={`/subjects/${sub.id}`}
+                    key={sub.id}
+                    className={`exam-item-card ${urgency}`}
+                  >
+                    <div className="exam-item-left">
+                      <span className="exam-item-name">{sub.name}</span>
+                      <span className="exam-item-full">{sub.fullName}</span>
+                      <span className="exam-item-date">
+                        Exam: {formatDateShort(sub.examDate)}
+                      </span>
+                    </div>
+                    <div className="exam-item-right">
+                      <div className={`countdown-tag ${urgency}`}>
+                        {days}d left
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
