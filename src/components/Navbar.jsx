@@ -1,4 +1,4 @@
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   BookOpen,
@@ -8,8 +8,10 @@ import {
   Sun,
   Moon,
   GraduationCap,
+  User,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -28,6 +30,7 @@ const pageTitles = {
 export default function Navbar({ onOpenTimer }) {
   const location = useLocation();
   const { theme, toggleTheme } = useTheme();
+  const { isAuthenticated, profile } = useAuth();
 
   const getTitle = () => {
     if (location.pathname.startsWith('/subjects/')) return 'Subject Details';
@@ -38,14 +41,21 @@ export default function Navbar({ onOpenTimer }) {
     <>
       {/* Mobile Top Bar */}
       <header className="mobile-header">
-        <div className="mobile-header-brand">
+        <Link to="/" className="mobile-header-brand" title="PrepWise Home">
           <div className="mobile-brand-icon">
             <GraduationCap size={18} />
           </div>
           <h1>{getTitle()}</h1>
-        </div>
+        </Link>
 
         <div className="mobile-header-actions">
+          <Link
+            to={isAuthenticated ? '/' : '/auth'}
+            className="mobile-action-btn"
+            title={isAuthenticated ? (profile?.full_name || 'My Profile') : 'Sign In'}
+          >
+            <User size={18} />
+          </Link>
           <button
             className="mobile-action-btn"
             onClick={() => onOpenTimer && onOpenTimer('Quick Study')}

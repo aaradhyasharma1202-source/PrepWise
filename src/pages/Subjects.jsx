@@ -1,15 +1,19 @@
-import { useState } from 'react';
-import { Plus, Search, Filter, BookOpen, Layers, Sparkles, CheckCircle2, ArrowUpDown } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Plus, Search, Filter, BookOpen, Layers, CheckCircle2, ArrowUpDown } from 'lucide-react';
 import SubjectCard from '../components/SubjectCard';
 import { subjects as initialSubjects, getSubjectProgress } from '../data/data';
+import { useAuth } from '../context/AuthContext';
+import { studentService } from '../services/studentService';
 import { fireCelebration } from '../utils/confetti';
 
 export default function Subjects() {
+  const { user: authUser } = useAuth();
   const [subjectsList, setSubjectsList] = useState(initialSubjects);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('All');
   const [sortBy, setSortBy] = useState('examDate');
   const [showModal, setShowModal] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -19,11 +23,33 @@ export default function Subjects() {
     examDays: '21',
   });
 
+  useEffect(() => {
+    let mounted = true;
+    async function loadSubjects() {
+      if (!authUser?.id) return;
+      setLoading(true);
+      try {
+        const res = await studentService.getSubjects(authUser.id);
+        if (mounted && res.data) {
+          setSubjectsList(res.data);
+        }
+      } catch (err) {
+        console.warn('Could not load subjects from Supabase:', err);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    }
+    loadSubjects();
+    return () => {
+      mounted = false;
+    };
+  }, [authUser?.id]);
+
   function handleChange(e) {
     setForm({ ...form, [e.target.name]: e.target.value });
   }
 
-  function handleAddSubject(e) {
+  async function handleAddSubject(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.code.trim()) return;
 
@@ -45,10 +71,12 @@ export default function Subjects() {
       ],
     };
 
-    setSubjectsList([...subjectsList, newSubject]);
+    setSubjectsList((prev) => [...prev, newSubject]);
     setForm({ name: '', fullName: '', code: '', difficulty: 'Medium', examDays: '21' });
     setShowModal(false);
     fireCelebration();
+
+    await studentService.createSubject(newSubject);
   }
 
   // Filter & Search

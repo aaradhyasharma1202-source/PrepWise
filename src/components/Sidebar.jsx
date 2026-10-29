@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   BookOpen,
@@ -9,9 +10,13 @@ import {
   Moon,
   Timer,
   GraduationCap,
+  Shield,
+  LogOut,
+  LogIn,
 } from 'lucide-react';
-import { user } from '../data/data';
+import { user as defaultUser } from '../data/data';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
@@ -21,13 +26,71 @@ const navItems = [
 ];
 
 export default function Sidebar({ onOpenTimer }) {
+  const location = useLocation();
+  const navRef = useRef(null);
+  const itemRefs = useRef(new Map());
+  const previousActivePath = useRef(null);
+  const settleTimer = useRef(null);
+  const [bubble, setBubble] = useState(null);
+  const [isBubbleMoving, setIsBubbleMoving] = useState(false);
   const { theme, toggleTheme } = useTheme();
+  const { user: authUser, profile, signOut, isAuthenticated } = useAuth();
+
+  const displayName = profile?.full_name || authUser?.name || authUser?.email?.split('@')[0] || defaultUser.name;
+  const avatarLetter = (displayName[0] || 'A').toUpperCase();
+  const deptLabel = profile?.department ? `${profile?.semester || 'Semester 4'} · ${profile.department}` : 'Semester 4 · CS';
+  const activePath = navItems.find((item) => (
+    item.to === '/'
+      ? location.pathname === '/'
+      : location.pathname.startsWith(item.to)
+  ))?.to || '/';
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const activeItem = itemRefs.current.get(activePath);
+    if (!nav || !activeItem) return undefined;
+
+    const updateBubble = () => {
+      const navRect = nav.getBoundingClientRect();
+      const itemRect = activeItem.getBoundingClientRect();
+      setBubble({
+        left: itemRect.left - navRect.left,
+        top: itemRect.top - navRect.top,
+        width: itemRect.width,
+        height: itemRect.height,
+      });
+    };
+
+    updateBubble();
+    const resizeObserver = new ResizeObserver(updateBubble);
+    resizeObserver.observe(nav);
+    resizeObserver.observe(activeItem);
+    window.addEventListener('resize', updateBubble);
+    window.addEventListener('scroll', updateBubble, true);
+
+    const changedSelection = previousActivePath.current !== null
+      && previousActivePath.current !== activePath;
+    previousActivePath.current = activePath;
+    if (changedSelection) {
+      setIsBubbleMoving(true);
+      window.clearTimeout(settleTimer.current);
+      settleTimer.current = window.setTimeout(() => setIsBubbleMoving(false), 480);
+    }
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', updateBubble);
+      window.removeEventListener('scroll', updateBubble, true);
+    };
+  }, [activePath]);
+
+  useLayoutEffect(() => () => window.clearTimeout(settleTimer.current), []);
 
   return (
     <aside className="sidebar">
       {/* Brand */}
       <div className="sidebar-brand">
-        <div className="brand-logo-wrap">
+        <Link to="/" className="brand-logo-wrap" title="PrepWise Home">
           <div className="brand-icon-box">
             <GraduationCap size={20} className="brand-icon" />
           </div>
@@ -35,7 +98,7 @@ export default function Sidebar({ onOpenTimer }) {
             <h1 className="brand-title">PrepWise</h1>
             <span className="brand-subtitle">Smart Exam Prep</span>
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Streak Widget Box */}
@@ -50,13 +113,29 @@ export default function Sidebar({ onOpenTimer }) {
       </div>
 
       {/* Navigation */}
-      <nav className="sidebar-nav">
+      <nav className="sidebar-nav" ref={navRef}>
         <div className="nav-section-label">Main Menu</div>
+        {bubble && (
+          <span
+            className={`sidebar-selection-bubble ${isBubbleMoving ? 'is-moving' : ''}`}
+            aria-hidden="true"
+            style={{
+              '--bubble-left': `${bubble.left}px`,
+              '--bubble-top': `${bubble.top}px`,
+              '--bubble-width': `${bubble.width}px`,
+              '--bubble-height': `${bubble.height}px`,
+            }}
+          />
+        )}
         {navItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/'}
+            ref={(node) => {
+              if (node) itemRefs.current.set(item.to, node);
+              else itemRefs.current.delete(item.to);
+            }}
             className={({ isActive }) => (isActive ? 'active nav-item' : 'nav-item')}
           >
             <item.icon size={18} />
@@ -73,7 +152,7 @@ export default function Sidebar({ onOpenTimer }) {
         >
           <Timer size={18} />
           <span>Focus Timer (25m)</span>
-          <span className="hot-pill">Timer</span>
+          <span className="hot-badge">Timer</span>
         </button>
       </nav>
 
@@ -96,17 +175,81 @@ export default function Sidebar({ onOpenTimer }) {
           </button>
         </div>
 
-        {/* User profile */}
-        <div className="sidebar-user">
-          <div className="sidebar-avatar-wrap">
-            <div className="sidebar-avatar">{user.name[0]}</div>
-            <span className="online-indicator" title="Active Study Status" />
-          </div>
-          <div className="sidebar-user-details">
-            <div className="sidebar-user-name">{user.name}</div>
-            <div className="sidebar-user-label">Semester 4 · CS</div>
-          </div>
+        {/* Legal & Policy Links */}
+        <div style={{ display: 'flex', gap: '8px', padding: '2px 10px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
+          <Link to="/privacy" style={{ color: 'inherit' }}>Privacy</Link>
+          <span>·</span>
+          <Link to="/terms" style={{ color: 'inherit' }}>Terms</Link>
         </div>
+
+        {/* Admin Portal Gateway */}
+        <Link
+          to="/admin"
+          className="nav-item"
+          style={{
+            fontSize: '11px',
+            padding: '6px 10px',
+            color: 'var(--text-tertiary)',
+            borderRadius: 'var(--radius-sm)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+          title="Staff / Administrator Portal"
+        >
+          <Shield size={14} />
+          <span>Admin Portal</span>
+        </Link>
+
+        {/* User profile & Auth actions */}
+        {isAuthenticated ? (
+          <div className="sidebar-user" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
+              <div className="sidebar-avatar-wrap">
+                <div className="sidebar-avatar">{avatarLetter}</div>
+                <span className="online-indicator" title="Active Study Status" />
+              </div>
+              <div className="sidebar-user-details">
+                <div className="sidebar-user-name" title={displayName}>
+                  {displayName}
+                </div>
+                <div className="sidebar-user-label">{deptLabel}</div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={signOut}
+              title="Sign Out"
+              style={{
+                color: 'var(--text-tertiary)',
+                cursor: 'pointer',
+                padding: '4px',
+                borderRadius: '4px',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              <LogOut size={15} />
+            </button>
+          </div>
+        ) : (
+          <Link
+            to="/auth"
+            className="btn btn-primary"
+            style={{
+              fontSize: '11px',
+              padding: '8px 12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+            }}
+          >
+            <LogIn size={14} />
+            <span>Student Sign In</span>
+          </Link>
+        )}
       </div>
     </aside>
   );

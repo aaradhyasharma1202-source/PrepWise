@@ -3,8 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="PrepWise — a student-focused academic planner to organize subjects, plan study sessions, and track exam preparation progress." />
-    <title>PrepWise — Academic Planner</title>
+    <meta name="description" content="PrepWise is a student-focused academic planner to organize coursework, schedule study sessions, and monitor exam preparation progress." />
+    <meta name="theme-color" content="#FFF9F5" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PrepWise - Academic Planner and Study Management" />
+    <meta property="og:description" content="Structured academic workspace to organize subjects, plan study sessions, and monitor exam preparation." />
+    <title>PrepWise - Academic Planner</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (() => {
+        const savedTheme = localStorage.getItem('prepwise-theme');
+        const theme = savedTheme === 'light' || savedTheme === 'dark'
+          ? savedTheme
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.style.colorScheme = theme;
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

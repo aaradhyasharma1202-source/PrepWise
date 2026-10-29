@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -10,25 +10,50 @@ import {
   Flame,
   Calendar,
   Layers,
-  Sparkles,
+  CheckCircle2,
   BookOpen,
   Trash2,
 } from 'lucide-react';
 import ProgressBar from '../components/ProgressBar';
 import {
-  subjects,
+  subjects as fallbackSubjects,
   daysUntil,
   formatDateShort,
 } from '../data/data';
+import { useAuth } from '../context/AuthContext';
+import { studentService } from '../services/studentService';
 import { fireConfetti, fireCelebration } from '../utils/confetti';
 
 export default function SubjectDetail({ onOpenTimer }) {
   const { id } = useParams();
-  const subjectData = subjects.find((s) => s.id === id);
+  const { user: authUser } = useAuth();
+  const [subjectsList, setSubjectsList] = useState(fallbackSubjects);
+  const subjectData = subjectsList.find((s) => s.id === id || s.code?.toLowerCase() === id?.toLowerCase());
 
   const [topics, setTopics] = useState(subjectData ? subjectData.topics : []);
   const [newTopicName, setNewTopicName] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // all, completed, in-progress, not-started
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadSubjectDetails() {
+      if (!authUser?.id) return;
+      try {
+        const res = await studentService.getSubjects(authUser.id);
+        if (mounted && res.data) {
+          setSubjectsList(res.data);
+          const found = res.data.find((s) => s.id === id || s.code?.toLowerCase() === id?.toLowerCase());
+          if (found) setTopics(found.topics || []);
+        }
+      } catch (err) {
+        console.warn('Error loading subject topics:', err);
+      }
+    }
+    loadSubjectDetails();
+    return () => {
+      mounted = false;
+    };
+  }, [id, authUser?.id]);
 
   if (!subjectData) {
     return (
@@ -57,41 +82,53 @@ export default function SubjectDetail({ onOpenTimer }) {
       ? Math.round(((completedCount + inProgressCount * 0.5) / totalTopics) * 100)
       : 0;
 
-  function handleToggleTopic(topicId) {
+  async function handleToggleTopic(topicId) {
+    const current = topics.find((t) => t.id === topicId);
+    if (!current) return;
+    const next = {
+      'not-started': 'in-progress',
+      'in-progress': 'completed',
+      completed: 'not-started',
+    };
+    const nextStatus = next[current.status];
+    if (nextStatus === 'completed') {
+      fireConfetti({ particleCount: 40, spread: 60 });
+    }
+
     setTopics((prev) =>
-      prev.map((t) => {
-        if (t.id !== topicId) return t;
-        const next = {
-          'not-started': 'in-progress',
-          'in-progress': 'completed',
-          completed: 'not-started',
-        };
-        const nextStatus = next[t.status];
-        if (nextStatus === 'completed') {
-          fireConfetti({ particleCount: 40, spread: 60 });
-        }
-        return { ...t, status: nextStatus };
-      })
+      prev.map((t) => (t.id === topicId ? { ...t, status: nextStatus } : t))
     );
+
+    await studentService.updateTopicStatus(topicId, nextStatus);
   }
 
-  function handleAddTopic(e) {
+  async function handleAddTopic(e) {
     e.preventDefault();
     if (!newTopicName.trim()) return;
 
+    const topicName = newTopicName.trim();
+    const tempId = `t-${Date.now()}`;
     const newTopic = {
-      id: `t-${Date.now()}`,
-      name: newTopicName.trim(),
+      id: tempId,
+      name: topicName,
       status: 'not-started',
     };
 
     setTopics([...topics, newTopic]);
     setNewTopicName('');
+
+    const res = await studentService.addTopic(subjectData.dbId, topicName, authUser?.id);
+    if (res.data?.id) {
+      setTopics((prev) =>
+        prev.map((t) => (t.id === tempId ? { ...t, id: res.data.id } : t))
+      );
+    }
   }
 
-  function handleDeleteTopic(e, topicId) {
+  async function handleDeleteTopic(e, topicId) {
     e.stopPropagation();
     setTopics(topics.filter((t) => t.id !== topicId));
+    await studentService.deleteTopic(topicId);
   }
 
   function handleMarkAllComplete() {
@@ -262,9 +299,9 @@ export default function SubjectDetail({ onOpenTimer }) {
               <div className="topic-actions-right">
                 <span className={`topic-status-label ${topic.status}`}>
                   {topic.status === 'completed'
-                    ? 'Completed ✓'
+                    ? 'Completed'
                     : topic.status === 'in-progress'
-                    ? 'In Progress ⏳'
+                    ? 'In Progress'
                     : 'To Do'}
                 </span>
                 <button
@@ -282,7 +319,7 @@ export default function SubjectDetail({ onOpenTimer }) {
         {completedCount < totalTopics && (
           <div className="topic-bulk-footer">
             <button className="btn btn-secondary" onClick={handleMarkAllComplete}>
-              <Sparkles size={15} /> Mark Entire Syllabus Complete
+              <CheckCircle2 size={15} /> Mark Entire Syllabus Complete
             </button>
           </div>
         )}

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Play, Pause, RotateCcw, X, Sparkles, Coffee, BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { Play, Pause, RotateCcw, X, Timer, Coffee, BookOpen, Clock, Volume2, VolumeX } from 'lucide-react';
 import { fireCelebration } from '../utils/confetti';
 
 export default function FocusTimer({ isOpen, onClose, activeTopic = 'General Study' }) {
@@ -64,7 +64,7 @@ export default function FocusTimer({ isOpen, onClose, activeTopic = 'General Stu
       <div className="modal focus-timer-modal" onClick={(e) => e.stopPropagation()}>
         <div className="focus-timer-header">
           <div className="focus-timer-badge">
-            <Sparkles size={14} className="sparkle-icon" /> Focus Zone
+            <Timer size={14} /> Focus Zone
           </div>
           <div className="focus-timer-controls-top">
             <button
@@ -97,7 +97,7 @@ export default function FocusTimer({ isOpen, onClose, activeTopic = 'General Stu
             className={`focus-tab ${mode === 'longBreak' ? 'active' : ''}`}
             onClick={() => setMode('longBreak')}
           >
-            <Sparkles size={14} /> Long Break (15m)
+            <Clock size={14} /> Long Break (15m)
           </button>
         </div>
 

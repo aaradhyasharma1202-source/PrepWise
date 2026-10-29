@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import ProgressBar from '../components/ProgressBar';
 import {
-  subjects,
+  subjects as fallbackSubjects,
   weeklyStats,
-  weeklyHours,
+  weeklyHours as defaultWeeklyHours,
   getSubjectProgress,
   getOverallProgress,
   daysUntil,
 } from '../data/data';
+import { useAuth } from '../context/AuthContext';
+import { studentService } from '../services/studentService';
 import {
   BarChart3,
   TrendingUp,
@@ -17,18 +19,56 @@ import {
   CheckCircle2,
   AlertTriangle,
   ArrowRight,
-  Sparkles,
   BookOpen,
 } from 'lucide-react';
 
 export default function Progress() {
+  const { user: authUser } = useAuth();
+  const [subjectsList, setSubjectsList] = useState(fallbackSubjects);
+  const [sessions, setSessions] = useState([]);
   const [activeDayHover, setActiveDayHover] = useState(null);
-  const overallProgress = getOverallProgress();
+
+  useEffect(() => {
+    let mounted = true;
+    async function loadProgressData() {
+      if (!authUser?.id) return;
+      try {
+        const [subRes, sessRes] = await Promise.all([
+          studentService.getSubjects(authUser.id),
+          studentService.getStudySessions(authUser.id),
+        ]);
+        if (mounted) {
+          if (subRes.data) setSubjectsList(subRes.data);
+          if (sessRes.data) setSessions(sessRes.data);
+        }
+      } catch (err) {
+        console.warn('Error loading progress data:', err);
+      }
+    }
+    loadProgressData();
+    return () => {
+      mounted = false;
+    };
+  }, [authUser?.id]);
+
+  // Compute live progress from subjectsList
+  let totalTopics = 0;
+  let completedTopics = 0;
+  subjectsList.forEach((s) => {
+    (s.topics || []).forEach((t) => {
+      totalTopics++;
+      if (t.status === 'completed') completedTopics++;
+      else if (t.status === 'in-progress') completedTopics += 0.5;
+    });
+  });
+
+  const overallProgress = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : getOverallProgress();
+  const weeklyHours = defaultWeeklyHours;
   const maxHours = Math.max(...weeklyHours.map((d) => d.hours), 1);
   const totalHours = weeklyHours.reduce((acc, d) => acc + d.hours, 0);
 
   // Find subjects that need attention (progress < 50%)
-  const subjectsNeedingWork = subjects.filter((s) => getSubjectProgress(s) < 50);
+  const subjectsNeedingWork = subjectsList.filter((s) => getSubjectProgress(s) < 50);
 
   return (
     <div className="progress-page animate-in">
@@ -170,7 +210,7 @@ export default function Progress() {
             </div>
 
             <div className="subject-progress-list">
-              {subjects.map((subject) => {
+              {subjectsList.map((subject) => {
                 const progress = getSubjectProgress(subject);
                 const daysLeft = daysUntil(subject.examDate);
 
@@ -229,7 +269,7 @@ export default function Progress() {
           <div className="section-card">
             <div className="section-card-header">
               <div className="section-title-wrap">
-                <Sparkles size={18} className="text-amber" />
+                <Award size={18} className="text-amber" />
                 <h2 className="section-title">Consistency Score</h2>
               </div>
             </div>
@@ -240,19 +280,19 @@ export default function Progress() {
                 <span className="consistency-score-lbl">Score</span>
               </div>
               <div className="consistency-text">
-                <strong>Superb Exam Pace!</strong>
-                <p>You have studied 5 out of 7 days this week, maintaining optimal active recall.</p>
+                <strong>Optimal Exam Pace</strong>
+                <p>You have studied 5 out of 7 days this week, maintaining consistent active recall.</p>
               </div>
             </div>
 
             <div className="study-tips-mini-list">
               <div className="mini-tip-item">
-                <span className="tip-bullet">💡</span>
-                <span>Review toughest topics in morning focus slots.</span>
+                <CheckCircle2 size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+                <span>Review toughest topics during morning focus slots.</span>
               </div>
               <div className="mini-tip-item">
-                <span className="tip-bullet">⚡</span>
-                <span>Keep sessions between 45–60 mins for peak retention.</span>
+                <Clock size={14} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+                <span>Keep sessions between 45-60 mins for peak retention.</span>
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import Dashboard from './pages/Dashboard';
@@ -7,50 +7,171 @@ import Subjects from './pages/Subjects';
 import SubjectDetail from './pages/SubjectDetail';
 import Planner from './pages/Planner';
 import Progress from './pages/Progress';
+import StudentAuth from './pages/StudentAuth';
 import FocusTimer from './components/FocusTimer';
+import NotFound from './pages/NotFound';
 import { ThemeProvider } from './context/ThemeContext';
+import { AuthProvider } from './context/AuthContext';
+import { AdminProvider } from './context/AdminContext';
+import { TaskProvider } from './context/TaskContext';
+import { Provider } from 'react-redux';
+import { store } from './store';
 import { Timer } from 'lucide-react';
+
+// Admin Components & Pages
+import AdminRoute from './components/admin/AdminRoute';
+import AdminLayout from './components/admin/AdminLayout';
+import AdminLogin from './pages/admin/AdminLogin';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import StudentManagement from './pages/admin/StudentManagement';
+import AcademicManagement from './pages/admin/AcademicManagement';
+import AnalyticsReports from './pages/admin/AnalyticsReports';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsConditions from './pages/TermsConditions';
+import Footer from './components/Footer';
+
+function StudentShell({ onOpenTimer, children }) {
+  return (
+    <div className="app-layout">
+      <Sidebar onOpenTimer={onOpenTimer} />
+      <Navbar onOpenTimer={onOpenTimer} />
+      <main className="main-content">
+        {children}
+        <Footer onOpenTimer={onOpenTimer} />
+      </main>
+    </div>
+  );
+}
 
 export default function App() {
   const [timerOpen, setTimerOpen] = useState(false);
   const [activeTimerTopic, setActiveTimerTopic] = useState('Deep Work');
+  const location = useLocation();
+
+  const isStudentPortal = !location.pathname.startsWith('/admin') && !['/auth', '/login', '/register'].includes(location.pathname);
 
   const openTimer = (topic = 'Deep Work') => {
     setActiveTimerTopic(topic);
-    setTimerOpen(true);3  };
+    setTimerOpen(true);
+  };
+
   return (
-    <ThemeProvider>
-      <div className="app-layout">
-        <Sidebar onOpenTimer={openTimer} />
-        <Navbar onOpenTimer={openTimer} />
+    <Provider store={store}>
+      <ThemeProvider>
+        <AuthProvider>
+          <AdminProvider>
+            <TaskProvider>
+              <Routes>
+                {/* ================= Student Authentication ================= */}
+                <Route path="/auth" element={<StudentAuth />} />
+                <Route path="/login" element={<StudentAuth />} />
+                <Route path="/register" element={<StudentAuth />} />
 
-        <main className="main-content">
-          <Routes>
-            <Route path="/" element={<Dashboard onOpenTimer={openTimer} />} />
-            <Route path="/subjects" element={<Subjects />} />
-            <Route path="/subjects/:id" element={<SubjectDetail onOpenTimer={openTimer} />} />
-            <Route path="/planner" element={<Planner onOpenTimer={openTimer} />} />
-            <Route path="/progress" element={<Progress />} />
-          </Routes>
-        </main>
+                {/* ================= Student Portal Routes ================= */}
+                <Route
+                  path="/"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <Dashboard onOpenTimer={openTimer} />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/subjects"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <Subjects />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/subjects/:id"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <SubjectDetail onOpenTimer={openTimer} />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/planner"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <Planner onOpenTimer={openTimer} />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/progress"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <Progress />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/privacy"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <PrivacyPolicy />
+                    </StudentShell>
+                  }
+                />
+                <Route
+                  path="/terms"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <TermsConditions />
+                    </StudentShell>
+                  }
+                />
 
-        {/* Floating Quick Focus Button */}
-        <button
-          className="floating-focus-btn"
-          onClick={() => openTimer('Study Sprint')}
-          title="Open Focus Timer (Pomodoro)"
-        >
-          <Timer size={18} />
-          <span className="focus-btn-text">Focus Mode</span>
-        </button>
+                {/* ================= Admin Portal Routes ================= */}
+                {/* Public Admin Login */}
+                <Route path="/admin/login" element={<AdminLogin />} />
 
-        {/* Global Focus Timer Modal */}
-        <FocusTimer
-          isOpen={timerOpen}
-          onClose={() => setTimerOpen(false)}
-          activeTopic={activeTimerTopic}
-        />
-      </div>
-    </ThemeProvider>
+                {/* Protected Admin Routes */}
+                <Route element={<AdminRoute />}>
+                  <Route element={<AdminLayout />}>
+                    <Route path="/admin" element={<AdminDashboard />} />
+                    <Route path="/admin/students" element={<StudentManagement />} />
+                    <Route path="/admin/academic" element={<AcademicManagement />} />
+                    <Route path="/admin/analytics" element={<AnalyticsReports />} />
+                  </Route>
+                </Route>
+
+                {/* ================= 404 Catch-All Route (FEE-II Requirement) ================= */}
+                <Route
+                  path="*"
+                  element={
+                    <StudentShell onOpenTimer={openTimer}>
+                      <NotFound />
+                    </StudentShell>
+                  }
+                />
+              </Routes>
+
+              {/* Floating Quick Focus Button for Students */}
+              {isStudentPortal && (
+                <button
+                  className="floating-focus-btn"
+                  onClick={() => openTimer('Study Sprint')}
+                  title="Open Focus Timer (Pomodoro)"
+                >
+                  <Timer size={18} />
+                  <span className="focus-btn-text">Focus Mode</span>
+                </button>
+              )}
+
+              {/* Global Focus Timer Modal */}
+              <FocusTimer
+                isOpen={timerOpen}
+                onClose={() => setTimerOpen(false)}
+                activeTopic={activeTimerTopic}
+              />
+            </TaskProvider>
+          </AdminProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </Provider>
   );
 }

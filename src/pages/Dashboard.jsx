@@ -1,19 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import StudyCard from '../components/StudyCard';
 import {
-  user,
-  subjects,
-  studySessions,
+  user as defaultUser,
+  subjects as defaultSubjects,
+  studySessions as defaultStudySessions,
   weeklyStats,
   getGreeting,
   daysUntil,
   formatDateShort,
   getOverallProgress,
 } from '../data/data';
+import { useAuth } from '../context/AuthContext';
+import { studentService } from '../services/studentService';
 import { motivationQuotes } from '../data/motivationQuotes';
 import {
-  Sparkles,
   Flame,
   Calendar,
   Clock,
@@ -27,9 +28,36 @@ import {
 import { fireCelebration } from '../utils/confetti';
 
 export default function Dashboard({ onOpenTimer }) {
-  const [sessions, setSessions] = useState(studySessions);
+  const { user: authUser, profile } = useAuth();
+  const [sessions, setSessions] = useState(defaultStudySessions);
+  const [subjectsList, setSubjectsList] = useState(defaultSubjects);
   const [sessionFilter, setSessionFilter] = useState('all'); // all, pending, completed
   const [quoteIdx, setQuoteIdx] = useState(0);
+
+  const studentName = profile?.full_name || authUser?.name || authUser?.email?.split('@')[0] || defaultUser.name;
+
+  // Load sessions and subjects (from Supabase if authenticated, or localStorage demo cache)
+  useEffect(() => {
+    let mounted = true;
+    async function loadDashboardData() {
+      try {
+        const [sessRes, subRes] = await Promise.all([
+          studentService.getStudySessions(authUser?.id),
+          studentService.getSubjects(authUser?.id),
+        ]);
+        if (mounted) {
+          if (sessRes.data) setSessions(sessRes.data);
+          if (subRes.data) setSubjectsList(subRes.data);
+        }
+      } catch (err) {
+        console.warn('Dashboard data load error:', err);
+      }
+    }
+    loadDashboardData();
+    return () => {
+      mounted = false;
+    };
+  }, [authUser?.id]);
 
   const todaySessions = sessions
     .filter((s) => {
@@ -50,23 +78,27 @@ export default function Dashboard({ onOpenTimer }) {
   });
 
   const completedTodayCount = todaySessions.filter((s) => s.completed).length;
-  const nearestExam = [...subjects].sort(
+  const nearestExam = [...subjectsList].sort(
     (a, b) => new Date(a.examDate) - new Date(b.examDate)
   )[0];
   const nearestExamDays = nearestExam ? daysUntil(nearestExam.examDate) : null;
   const overallProgress = getOverallProgress();
   const todayCount = todaySessions.length;
 
-  function handleToggleComplete(id) {
+  async function handleToggleComplete(id) {
+    const target = sessions.find((s) => s.id === id);
+    if (!target) return;
+
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id === id) {
-          const updated = !s.completed;
-          return { ...s, completed: updated };
+          return { ...s, completed: !s.completed };
         }
         return s;
       })
     );
+
+    await studentService.toggleStudySession(id, target.completed);
   }
 
   function handleMarkAllDone() {
@@ -92,7 +124,7 @@ export default function Dashboard({ onOpenTimer }) {
   };
 
   const currentQuote = motivationQuotes[quoteIdx];
-  const upcomingExams = [...subjects]
+  const upcomingExams = [...subjectsList]
     .sort((a, b) => new Date(a.examDate) - new Date(b.examDate))
     .slice(0, 4);
 
@@ -102,10 +134,10 @@ export default function Dashboard({ onOpenTimer }) {
       <div className="dashboard-hero">
         <div className="hero-content">
           <div className="hero-badge">
-            <Sparkles size={13} /> Daily Study Dashboard
+            <Calendar size={13} /> Daily Study Dashboard
           </div>
           <h1 className="hero-title">
-            {getGreeting()}, {user.name}
+            {getGreeting()}, {studentName}
           </h1>
           <p className="hero-subtitle">
             {todayCount > 0
@@ -118,7 +150,7 @@ export default function Dashboard({ onOpenTimer }) {
             <div className="quote-body">
               <span className="quote-tag">{currentQuote.tag}</span>
               <p className="quote-text">“{currentQuote.text}”</p>
-              <span className="quote-author">— {currentQuote.author}</span>
+              <span className="quote-author">- {currentQuote.author}</span>
             </div>
             <button
               className="btn-quote-refresh"

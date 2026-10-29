@@ -1,5 +1,5 @@
 /*
-  PrepWise — Mock Data
+  PrepWise - Mock Data
   Realistic academic content for a college CS student.
   All dates are relative to "today" so the app always feels current.
 */
