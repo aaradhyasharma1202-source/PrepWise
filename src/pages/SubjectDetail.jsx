@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import ProgressBar from '../components/ProgressBar';
 import {
-  subjects as fallbackSubjects,
   daysUntil,
   formatDateShort,
 } from '../data/data';
@@ -27,12 +26,14 @@ import { fireConfetti, fireCelebration } from '../utils/confetti';
 export default function SubjectDetail({ onOpenTimer }) {
   const { id } = useParams();
   const { user: authUser } = useAuth();
-  const [subjectsList, setSubjectsList] = useState(fallbackSubjects);
+  const [subjectsList, setSubjectsList] = useState([]);
   const subjectData = subjectsList.find((s) => s.id === id || s.code?.toLowerCase() === id?.toLowerCase());
 
   const [topics, setTopics] = useState(subjectData ? subjectData.topics : []);
   const [newTopicName, setNewTopicName] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // all, completed, in-progress, not-started
+  const [isLoading, setIsLoading] = useState(true);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -46,7 +47,10 @@ export default function SubjectDetail({ onOpenTimer }) {
           if (found) setTopics(found.topics || []);
         }
       } catch (err) {
-        console.warn('Error loading subject topics:', err);
+        console.error('Error loading subject topics:', err);
+        if (mounted) setActionError(err.message);
+      } finally {
+        if (mounted) setIsLoading(false);
       }
     }
     loadSubjectDetails();
@@ -54,6 +58,10 @@ export default function SubjectDetail({ onOpenTimer }) {
       mounted = false;
     };
   }, [id, authUser?.id]);
+
+  if (!subjectData && isLoading) {
+    return <div className="animate-in">Loading subject data...</div>;
+  }
 
   if (!subjectData) {
     return (
@@ -91,15 +99,18 @@ export default function SubjectDetail({ onOpenTimer }) {
       completed: 'not-started',
     };
     const nextStatus = next[current.status];
-    if (nextStatus === 'completed') {
-      fireConfetti({ particleCount: 40, spread: 60 });
+    try {
+      await studentService.updateTopicStatus(topicId, nextStatus);
+      setTopics((prev) =>
+        prev.map((t) => (t.id === topicId ? { ...t, status: nextStatus } : t))
+      );
+      setActionError('');
+      if (nextStatus === 'completed') {
+        fireConfetti({ particleCount: 40, spread: 60 });
+      }
+    } catch (err) {
+      setActionError(err.message);
     }
-
-    setTopics((prev) =>
-      prev.map((t) => (t.id === topicId ? { ...t, status: nextStatus } : t))
-    );
-
-    await studentService.updateTopicStatus(topicId, nextStatus);
   }
 
   async function handleAddTopic(e) {
@@ -107,33 +118,40 @@ export default function SubjectDetail({ onOpenTimer }) {
     if (!newTopicName.trim()) return;
 
     const topicName = newTopicName.trim();
-    const tempId = `t-${Date.now()}`;
-    const newTopic = {
-      id: tempId,
-      name: topicName,
-      status: 'not-started',
-    };
-
-    setTopics([...topics, newTopic]);
-    setNewTopicName('');
-
-    const res = await studentService.addTopic(subjectData.dbId, topicName, authUser?.id);
-    if (res.data?.id) {
-      setTopics((prev) =>
-        prev.map((t) => (t.id === tempId ? { ...t, id: res.data.id } : t))
-      );
+    try {
+      const res = await studentService.addTopic(subjectData.dbId, topicName, authUser?.id);
+      setTopics((prev) => [...prev, res.data]);
+      setNewTopicName('');
+      setActionError('');
+    } catch (err) {
+      setActionError(err.message);
     }
   }
 
   async function handleDeleteTopic(e, topicId) {
     e.stopPropagation();
-    setTopics(topics.filter((t) => t.id !== topicId));
-    await studentService.deleteTopic(topicId);
+    try {
+      await studentService.deleteTopic(topicId);
+      setTopics((current) => current.filter((topic) => topic.id !== topicId));
+      setActionError('');
+    } catch (err) {
+      setActionError(err.message);
+    }
   }
 
-  function handleMarkAllComplete() {
-    setTopics(topics.map((t) => ({ ...t, status: 'completed' })));
-    fireCelebration();
+  async function handleMarkAllComplete() {
+    try {
+      await Promise.all(
+        topics
+          .filter((topic) => topic.status !== 'completed')
+          .map((topic) => studentService.updateTopicStatus(topic.id, 'completed'))
+      );
+      setTopics((current) => current.map((topic) => ({ ...topic, status: 'completed' })));
+      setActionError('');
+      fireCelebration();
+    } catch (err) {
+      setActionError(err.message);
+    }
   }
 
   const filteredTopics = topics.filter((t) => {
@@ -170,6 +188,11 @@ export default function SubjectDetail({ onOpenTimer }) {
       <Link to="/subjects" className="back-link">
         <ArrowLeft size={16} /> Back to All Subjects
       </Link>
+      {actionError && (
+        <div role="alert" style={{ color: 'var(--color-coral)', marginBottom: '12px' }}>
+          {actionError}
+        </div>
+      )}
 
       {/* Header Banner */}
       <div className="detail-hero-card">

@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarDays,
   BarChart3,
+  Users,
   Flame,
   Sun,
   Moon,
@@ -14,7 +15,6 @@ import {
   LogOut,
   LogIn,
 } from 'lucide-react';
-import { user as defaultUser } from '../data/data';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,6 +23,7 @@ const navItems = [
   { to: '/subjects', label: 'Subjects', icon: BookOpen },
   { to: '/planner', label: 'Planner', icon: CalendarDays },
   { to: '/progress', label: 'Progress', icon: BarChart3 },
+  { to: '/classes', label: 'My Classes', icon: Users },
 ];
 
 export default function Sidebar({ onOpenTimer }) {
@@ -36,9 +37,12 @@ export default function Sidebar({ onOpenTimer }) {
   const { theme, toggleTheme } = useTheme();
   const { user: authUser, profile, signOut, isAuthenticated } = useAuth();
 
-  const displayName = profile?.full_name || authUser?.name || authUser?.email?.split('@')[0] || defaultUser.name;
+  const displayName =
+    profile?.full_name || authUser?.name || authUser?.username || 'Student';
   const avatarLetter = (displayName[0] || 'A').toUpperCase();
-  const deptLabel = profile?.department ? `${profile?.semester || 'Semester 4'} · ${profile.department}` : 'Semester 4 · CS';
+  const deptLabel = profile?.department
+    ? `${profile?.semester || 'Student'} · ${profile.department}`
+    : 'Student account';
   const activePath = navItems.find((item) => (
     item.to === '/'
       ? location.pathname === '/'

@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Layers,
   AlertCircle,
-  Database,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,8 +16,6 @@ import { useDispatch, useSelector } from 'react-redux';
 
 import StudyCard from '../components/StudyCard';
 import {
-  studySessions as fallbackSessions,
-  subjects as fallbackSubjects,
   isSameDay,
 } from '../data/data';
 import { useAuth } from '../context/AuthContext';
@@ -30,7 +27,6 @@ import {
 } from '../store/taskSlice';
 import { studentService } from '../services/studentService';
 import { fireCelebration } from '../utils/confetti';
-import { isSupabaseConfigured } from '../lib/supabase';
 
 // ================================================================
 // 1. Zod Form Validation Schema (FEE-II Requirement)
@@ -77,7 +73,6 @@ const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export default function Planner({ onOpenTimer }) {
   const { user: authUser } = useAuth();
-  const isCloud = isSupabaseConfigured();
   const today = new Date();
 
   // -------------------------------------------------------------
@@ -85,7 +80,6 @@ export default function Planner({ onOpenTimer }) {
   // -------------------------------------------------------------
   const dispatch = useDispatch();
   const reduxTasks = useSelector((state) => state.tasks.items);
-  const taskStatus = useSelector((state) => state.tasks.status);
   const reduxIsSaving = useSelector((state) => state.tasks.isSaving);
 
   // -------------------------------------------------------------
@@ -104,11 +98,10 @@ export default function Planner({ onOpenTimer }) {
   } = useTaskContext();
 
   const weekDays = getCurrentWeek(weekOffset);
-  const [subjectsList, setSubjectsList] = useState(fallbackSubjects);
+  const [subjectsList, setSubjectsList] = useState([]);
   const [toastMessage, setToastMessage] = useState(null);
 
-  // Active sessions source: prefer Redux items if populated, else fallback
-  const activeSessions = reduxTasks.length > 0 ? reduxTasks : fallbackSessions;
+  const activeSessions = reduxTasks;
 
   // -------------------------------------------------------------
   // React Hook Form + Zod Resolver (FEE-II Requirement)
@@ -123,7 +116,7 @@ export default function Planner({ onOpenTimer }) {
   } = useForm({
     resolver: zodResolver(taskFormSchema),
     defaultValues: {
-      subjectId: fallbackSubjects[0]?.id || '',
+      subjectId: '',
       topic: '',
       date: formatDateInput(selectedDate || today),
       time: '10:00',
@@ -134,8 +127,6 @@ export default function Planner({ onOpenTimer }) {
   });
 
   const watchedSubjectId = watch('subjectId');
-  const selectedSubjectObj = subjectsList.find((s) => s.id === watchedSubjectId);
-
   // Load initial tasks via Redux Thunk and load academic subjects catalog
   useEffect(() => {
     let mounted = true;
@@ -144,9 +135,9 @@ export default function Planner({ onOpenTimer }) {
     async function loadCatalog() {
       try {
         const subRes = await studentService.getSubjects(authUser?.id);
-        if (mounted && subRes.data && subRes.data.length > 0) {
+        if (mounted && Array.isArray(subRes.data)) {
           setSubjectsList(subRes.data);
-          setValue('subjectId', subRes.data[0].id);
+          setValue('subjectId', subRes.data[0]?.id || '');
         }
       } catch (err) {
         console.warn('Could not load subjects catalog:', err);
@@ -254,8 +245,8 @@ export default function Planner({ onOpenTimer }) {
     } catch (err) {
       console.warn('Notice while saving task:', err);
       setToastMessage({
-        type: 'info',
-        text: 'Saved locally to browser cache (Demo Mode).',
+        type: 'error',
+        text: `Could not save study session: ${err}`,
       });
       setTimeout(() => setToastMessage(null), 4000);
     }
@@ -315,19 +306,17 @@ export default function Planner({ onOpenTimer }) {
               fontSize: '11px',
               padding: '4px 10px',
               borderRadius: 'var(--radius-xs)',
-              background: isCloud ? 'var(--color-emerald-light)' : 'var(--color-primary-light)',
-              color: isCloud ? 'var(--color-emerald)' : 'var(--color-primary)',
-              border: isCloud
-                ? '1px solid var(--color-emerald-border)'
-                : '1px solid var(--border-color)',
+              background: 'var(--color-primary-light)',
+              color: 'var(--color-primary)',
+              border: '1px solid var(--border-color)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
               fontWeight: '600',
             }}
           >
-            {isCloud ? <Database size={12} /> : <Layers size={12} />}
-            <span>{isCloud ? 'Supabase Sync · Redux Store' : 'Local Demo · Redux Store'}</span>
+            <Layers size={12} />
+            <span>Java API · Redux Store</span>
           </div>
 
           <button className="btn btn-primary btn-glow" onClick={handleOpenAddModal}>
@@ -488,6 +477,9 @@ export default function Planner({ onOpenTimer }) {
                   className="form-select"
                   {...register('subjectId')}
                 >
+                  {subjectsList.length === 0 && (
+                    <option value="">Add a subject before scheduling sessions</option>
+                  )}
                   {subjectsList.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name} — {s.fullName}
@@ -640,9 +632,13 @@ export default function Planner({ onOpenTimer }) {
                 <button
                   type="submit"
                   className="btn btn-primary btn-glow"
-                  disabled={isSubmitting || reduxIsSaving}
+                  disabled={isSubmitting || reduxIsSaving || subjectsList.length === 0}
                 >
-                  {isSubmitting || reduxIsSaving ? 'Adding...' : 'Add to Schedule'}
+                  {isSubmitting || reduxIsSaving
+                    ? 'Adding...'
+                    : subjectsList.length === 0
+                    ? 'Add a subject first'
+                    : 'Add to Schedule'}
                 </button>
               </div>
             </form>

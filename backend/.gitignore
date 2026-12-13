@@ -1,0 +1,5 @@
+config.properties
+activity.log
+target/
+build/
+lib/*.jar

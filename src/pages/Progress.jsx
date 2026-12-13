@@ -2,11 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import ProgressBar from '../components/ProgressBar';
 import {
-  subjects as fallbackSubjects,
-  weeklyStats,
-  weeklyHours as defaultWeeklyHours,
   getSubjectProgress,
-  getOverallProgress,
   daysUntil,
 } from '../data/data';
 import { useAuth } from '../context/AuthContext';
@@ -22,11 +18,36 @@ import {
   BookOpen,
 } from 'lucide-react';
 
+const weekdayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function getWeeklyHours(sessions) {
+  const monday = new Date();
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  monday.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(monday);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+
+  const hours = Array(7).fill(0);
+  sessions.forEach((session) => {
+    if (!session.completed) return;
+    const date = new Date(session.date);
+    const dayIndex = (date.getDay() + 6) % 7;
+    if (date >= monday && date < weekEnd) {
+      hours[dayIndex] += (Number(session.duration) || 0) / 60;
+    }
+  });
+  return weekdayLabels.map((day, index) => ({
+    day,
+    hours: Number(hours[index].toFixed(1)),
+  }));
+}
+
 export default function Progress() {
   const { user: authUser } = useAuth();
-  const [subjectsList, setSubjectsList] = useState(fallbackSubjects);
+  const [subjectsList, setSubjectsList] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [activeDayHover, setActiveDayHover] = useState(null);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let mounted = true;
@@ -42,7 +63,8 @@ export default function Progress() {
           if (sessRes.data) setSessions(sessRes.data);
         }
       } catch (err) {
-        console.warn('Error loading progress data:', err);
+        console.error('Error loading progress data:', err);
+        if (mounted) setLoadError(err.message);
       }
     }
     loadProgressData();
@@ -52,26 +74,33 @@ export default function Progress() {
   }, [authUser?.id]);
 
   // Compute live progress from subjectsList
-  let totalTopics = 0;
-  let completedTopics = 0;
-  subjectsList.forEach((s) => {
-    (s.topics || []).forEach((t) => {
-      totalTopics++;
-      if (t.status === 'completed') completedTopics++;
-      else if (t.status === 'in-progress') completedTopics += 0.5;
-    });
-  });
-
-  const overallProgress = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : getOverallProgress();
-  const weeklyHours = defaultWeeklyHours;
+  const topics = subjectsList.flatMap((subject) => subject.topics || []);
+  const totalTopics = topics.length;
+  const completedTopics = topics.filter((topic) => topic.status === 'completed').length;
+  const progressPoints = topics.reduce((total, topic) => {
+    if (topic.status === 'completed') return total + 1;
+    if (topic.status === 'in-progress') return total + 0.5;
+    return total;
+  }, 0);
+  const overallProgress = totalTopics > 0
+    ? Math.round((progressPoints / totalTopics) * 100)
+    : 0;
+  const weeklyHours = getWeeklyHours(sessions);
   const maxHours = Math.max(...weeklyHours.map((d) => d.hours), 1);
   const totalHours = weeklyHours.reduce((acc, d) => acc + d.hours, 0);
+  const activeDays = weeklyHours.filter((day) => day.hours > 0).length;
+  const completedSessions = sessions.filter((session) => session.completed).length;
 
   // Find subjects that need attention (progress < 50%)
   const subjectsNeedingWork = subjectsList.filter((s) => getSubjectProgress(s) < 50);
 
   return (
     <div className="progress-page animate-in">
+      {loadError && (
+        <div role="alert" style={{ color: 'var(--color-coral)', marginBottom: '12px' }}>
+          {loadError}
+        </div>
+      )}
       {/* Page Header */}
       <div className="page-header">
         <div>
@@ -117,14 +146,14 @@ export default function Progress() {
           </div>
           <div className="stat-card-info">
             <span className="stat-card-num">
-              {weeklyStats.topicsCompleted} / {weeklyStats.totalTopics}
+              {completedTopics} / {totalTopics}
             </span>
             <span className="stat-card-title">Topics Mastered</span>
           </div>
           <div className="stat-card-bar">
             <div
               className="stat-card-bar-fill emerald"
-              style={{ width: `${(weeklyStats.topicsCompleted / weeklyStats.totalTopics) * 100}%` }}
+              style={{ width: `${totalTopics > 0 ? (completedTopics / totalTopics) * 100 : 0}%` }}
             />
           </div>
         </div>
@@ -134,10 +163,10 @@ export default function Progress() {
             <Award size={22} />
           </div>
           <div className="stat-card-info">
-            <span className="stat-card-num">Grade A</span>
-            <span className="stat-card-title">Target Readiness</span>
+            <span className="stat-card-num">{completedSessions}</span>
+            <span className="stat-card-title">Sessions Completed</span>
           </div>
-          <span className="stat-card-trend">Top 10% Consistency</span>
+          <span className="stat-card-trend">{activeDays} active days this week</span>
         </div>
       </div>
 
@@ -276,12 +305,12 @@ export default function Progress() {
 
             <div className="consistency-box">
               <div className="consistency-score-circle">
-                <span className="consistency-score-num">92</span>
+                <span className="consistency-score-num">{Math.round((activeDays / 7) * 100)}</span>
                 <span className="consistency-score-lbl">Score</span>
               </div>
               <div className="consistency-text">
-                <strong>Optimal Exam Pace</strong>
-                <p>You have studied 5 out of 7 days this week, maintaining consistent active recall.</p>
+                <strong>Weekly Study Consistency</strong>
+                <p>You completed sessions on {activeDays} out of 7 days this week.</p>
               </div>
             </div>
 

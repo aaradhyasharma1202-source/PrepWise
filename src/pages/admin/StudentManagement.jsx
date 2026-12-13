@@ -1,740 +1,173 @@
-import { useState, useMemo } from 'react';
-import {
-  Users,
-  Search,
-  Plus,
-  Eye,
-  Edit2,
-  Trash2,
-  Download,
-  X,
-  Mail,
-  Phone,
-  Calendar,
-  Award,
-  GraduationCap,
-  Clock,
-  Filter,
-} from 'lucide-react';
-import { useAdmin } from '../../context/AdminContext';
-import ConfirmModal from '../../components/admin/ConfirmModal';
+import { useEffect, useMemo, useState } from 'react';
+import { Download, RefreshCw, Search } from 'lucide-react';
+import { api } from '../../lib/api';
 
-const emptyStudentForm = {
-  name: '',
-  email: '',
-  enrollmentId: '',
-  department: 'Computer Science',
-  semester: 'Semester 4',
-  status: 'Active',
-  attendanceRate: 90,
-  cgpa: 3.5,
-  phone: '',
-  enrolledSubjects: ['CS301', 'CS302', 'CS303'],
-};
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  return new Date(value).toLocaleDateString();
+}
 
 export default function StudentManagement() {
-  const {
-    students,
-    addStudent,
-    updateStudent,
-    deleteStudent,
-    exportStudentsCSV,
-  } = useAdmin();
+  const [students, setStudents] = useState([]);
+  const [search, setSearch] = useState('');
+  const [gradeFilter, setGradeFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  // Search & Filter State
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-  const [deptFilter, setDeptFilter] = useState('All');
+  const loadStudents = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setStudents(await api.get('/admin/students'));
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  // Modal States
-  const [selectedStudent, setSelectedStudent] = useState(null); // for View Details
-  const [formModalOpen, setFormModalOpen] = useState(false);
-  const [editingStudentId, setEditingStudentId] = useState(null); // null = Add, string = Edit
-  const [formData, setFormData] = useState(emptyStudentForm);
-  const [formErrors, setFormErrors] = useState({});
+  useEffect(() => {
+    loadStudents();
+  }, []);
 
-  // Delete Confirmation Modal State
-  const [deleteTarget, setDeleteTarget] = useState(null);
-
-  // Filtered Students
+  const grades = useMemo(
+    () => [...new Set(students.map((student) => student.studentGrade).filter(Boolean))].sort(),
+    [students]
+  );
   const filteredStudents = useMemo(() => {
-    return students.filter((s) => {
-      const matchesSearch =
-        searchQuery === '' ||
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.enrollmentId.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesStatus =
-        statusFilter === 'All' || s.status.toLowerCase() === statusFilter.toLowerCase();
-
-      const matchesDept =
-        deptFilter === 'All' || s.department.toLowerCase() === deptFilter.toLowerCase();
-
-      return matchesSearch && matchesStatus && matchesDept;
+    const query = search.trim().toLowerCase();
+    return students.filter((student) => {
+      const matchesSearch = !query || [
+        student.fullName,
+        student.username,
+        student.email,
+      ].some((value) => value?.toLowerCase().includes(query));
+      const matchesGrade = gradeFilter === 'all' || student.studentGrade === gradeFilter;
+      return matchesSearch && matchesGrade;
     });
-  }, [students, searchQuery, statusFilter, deptFilter]);
+  }, [students, search, gradeFilter]);
 
-  // Open Add Student Modal
-  const handleOpenAdd = () => {
-    setEditingStudentId(null);
-    setFormData(emptyStudentForm);
-    setFormErrors({});
-    setFormModalOpen(true);
-  };
-
-  // Open Edit Student Modal
-  const handleOpenEdit = (student) => {
-    setEditingStudentId(student.id);
-    setFormData({
-      name: student.name,
-      email: student.email,
-      enrollmentId: student.enrollmentId,
-      department: student.department,
-      semester: student.semester,
-      status: student.status,
-      attendanceRate: student.attendanceRate,
-      cgpa: student.cgpa,
-      phone: student.phone || '',
-      enrolledSubjects: student.enrolledSubjects || ['CS301'],
-    });
-    setFormErrors({});
-    setFormModalOpen(true);
-  };
-
-  // Validate and Submit Student Form
-  const handleSubmitForm = (e) => {
-    e.preventDefault();
-    const errors = {};
-
-    if (!formData.name.trim()) errors.name = 'Full name is required';
-    if (!formData.email.trim()) {
-      errors.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errors.email = 'Please enter a valid email address';
-    }
-
-    if (formData.attendanceRate < 0 || formData.attendanceRate > 100) {
-      errors.attendanceRate = 'Attendance must be between 0 and 100%';
-    }
-
-    if (formData.cgpa < 0 || formData.cgpa > 4.0) {
-      errors.cgpa = 'CGPA must be between 0.0 and 4.0';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
-      return;
-    }
-
-    if (editingStudentId) {
-      updateStudent(editingStudentId, formData);
-    } else {
-      addStudent(formData);
-    }
-
-    setFormModalOpen(false);
-  };
-
-  // Confirm and Execute Deletion
-  const handleConfirmDelete = () => {
-    if (deleteTarget) {
-      deleteStudent(deleteTarget.id);
-      setDeleteTarget(null);
-    }
+  const exportCsv = () => {
+    const headings = [
+      'Name', 'Username', 'Email', 'Grade/class', 'Classes', 'Subjects',
+      'Topics completed', 'Total topics', 'Completed sessions', 'Total sessions',
+      'Study minutes', 'Account created',
+    ];
+    const rows = filteredStudents.map((student) => [
+      student.fullName,
+      student.username,
+      student.email,
+      student.studentGrade,
+      student.classCount,
+      student.subjectCount,
+      student.completedTopicCount,
+      student.topicCount,
+      student.completedSessionCount,
+      student.sessionCount,
+      student.studyMinutes,
+      student.createdAt,
+    ]);
+    const csv = [headings, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'prepwise-students.csv';
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="admin-students-page animate-in">
-      {/* Top Action & Summary Bar */}
+    <div className="admin-student-page animate-in">
       <div className="admin-toolbar">
         <div className="admin-toolbar-filters">
-          {/* Search Box */}
-          <div style={{ position: 'relative' }}>
+          <label style={{ position: 'relative' }}>
             <Search size={14} className="admin-search-icon" />
             <input
-              type="text"
               className="admin-input-search"
-              placeholder="Search by name, email, or ID..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              type="search"
+              placeholder="Search name, username, or email"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Search students"
             />
-          </div>
-
-          {/* Status Filter */}
+          </label>
           <select
             className="admin-select-filter"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            value={gradeFilter}
+            onChange={(event) => setGradeFilter(event.target.value)}
+            aria-label="Filter by grade or class"
           >
-            <option value="All">All Statuses</option>
-            <option value="Active">Active</option>
-            <option value="Probation">Academic Probation</option>
-            <option value="Inactive">Inactive</option>
-          </select>
-
-          {/* Department Filter */}
-          <select
-            className="admin-select-filter"
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-          >
-            <option value="All">All Departments</option>
-            <option value="Computer Science">Computer Science</option>
-            <option value="Data Science">Data Science</option>
-            <option value="Software Engineering">Software Engineering</option>
-            <option value="Information Technology">Information Technology</option>
+            <option value="all">All grades/classes</option>
+            {grades.map((grade) => <option key={grade} value={grade}>{grade}</option>)}
           </select>
         </div>
-
-        {/* Action Buttons */}
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={exportStudentsCSV}
-            title="Download CSV report"
-          >
-            <Download size={15} />
-            <span>Export CSV</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
+          <span className="admin-badge badge-primary">MySQL records · read only</span>
+          <button type="button" className="btn btn-secondary" onClick={loadStudents} disabled={loading}>
+            <RefreshCw size={15} /> Refresh
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={handleOpenAdd}
-          >
-            <Plus size={16} />
-            <span>Enroll Student</span>
+          <button type="button" className="btn btn-primary" onClick={exportCsv} disabled={!filteredStudents.length}>
+            <Download size={15} /> Export CSV
           </button>
         </div>
       </div>
 
-      {/* Student Records Table */}
-      <div className="admin-table-container">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Student</th>
-              <th>Enrollment ID</th>
-              <th>Department / Sem</th>
-              <th>Status</th>
-              <th>Attendance</th>
-              <th>CGPA</th>
-              <th>Registered</th>
-              <th style={{ textAlign: 'right' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredStudents.length === 0 ? (
+      {error && <div className="admin-feedback error" role="alert">{error}</div>}
+      {loading ? (
+        <div className="admin-feedback">Loading student accounts from MySQL…</div>
+      ) : (
+        <div className="admin-table-container">
+          <table className="admin-table">
+            <thead>
               <tr>
-                <td colSpan="8" style={{ textAlign: 'center', padding: '40px 16px' }}>
-                  <div className="empty-state-card" style={{ border: '1px solid var(--border-color)', background: 'var(--bg-card)' }}>
-                    <div className="empty-icon-box">
-                      <Users size={22} />
-                    </div>
-                    <h3>No students match your search criteria</h3>
-                    <p>Try clearing filters or search terms.</p>
-                  </div>
-                </td>
+                <th>Student</th>
+                <th>Grade/class</th>
+                <th>Classes</th>
+                <th>Subjects</th>
+                <th>Topics completed</th>
+                <th>Completed / total sessions</th>
+                <th>Study time</th>
+                <th>Account created</th>
               </tr>
-            ) : (
-              filteredStudents.map((student) => (
+            </thead>
+            <tbody>
+              {filteredStudents.map((student) => (
                 <tr key={student.id}>
-                  {/* Name and Avatar */}
                   <td>
-                    <div className="student-table-profile">
-                      <div className="student-table-avatar">{student.avatar}</div>
-                      <div>
-                        <div className="student-name-bold">{student.name}</div>
-                        <div className="student-id-sub">{student.email}</div>
-                      </div>
+                    <strong>{student.fullName || student.username}</strong>
+                    <div style={{ color: 'var(--text-tertiary)', fontSize: '11px' }}>
+                      @{student.username} · {student.email}
                     </div>
                   </td>
-
-                  {/* Enrollment ID */}
-                  <td>
-                    <span style={{ fontFamily: 'monospace', fontWeight: '600' }}>
-                      {student.enrollmentId}
-                    </span>
-                  </td>
-
-                  {/* Department & Semester */}
-                  <td>
-                    <div>
-                      <div>{student.department}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                        {student.semester}
-                      </div>
-                    </div>
-                  </td>
-
-                  {/* Status Badge */}
-                  <td>
-                    <span
-                      className={`admin-badge ${
-                        student.status === 'Active'
-                          ? 'badge-active'
-                          : student.status === 'Probation'
-                          ? 'badge-probation'
-                          : 'badge-inactive'
-                      }`}
-                    >
-                      {student.status}
-                    </span>
-                  </td>
-
-                  {/* Attendance */}
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span
-                        style={{
-                          fontWeight: '600',
-                          color:
-                            student.attendanceRate < 70
-                              ? 'var(--color-coral)'
-                              : student.attendanceRate < 85
-                              ? 'var(--color-amber)'
-                              : 'var(--color-emerald)',
-                        }}
-                      >
-                        {student.attendanceRate}%
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* CGPA */}
-                  <td>
-                    <span style={{ fontWeight: '600' }}>
-                      {Number(student.cgpa).toFixed(2)}
-                    </span>
-                  </td>
-
-                  {/* Registration Date */}
-                  <td style={{ color: 'var(--text-secondary)' }}>
-                    {student.registrationDate}
-                  </td>
-
-                  {/* Actions */}
-                  <td style={{ textAlign: 'right' }}>
-                    <div className="admin-table-actions" style={{ justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        className="admin-action-icon-btn"
-                        onClick={() => setSelectedStudent(student)}
-                        title="View Full Profile"
-                      >
-                        <Eye size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-action-icon-btn"
-                        onClick={() => handleOpenEdit(student)}
-                        title="Edit Student Record"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        type="button"
-                        className="admin-action-icon-btn danger"
-                        onClick={() => setDeleteTarget(student)}
-                        title="Delete Student"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
+                  <td>{student.studentGrade || 'Not provided'}</td>
+                  <td>{student.classCount}</td>
+                  <td>{student.subjectCount}</td>
+                  <td>{student.completedTopicCount} / {student.topicCount}</td>
+                  <td>{student.completedSessionCount} / {student.sessionCount}</td>
+                  <td>{(student.studyMinutes / 60).toFixed(1)} h</td>
+                  <td>{formatDate(student.createdAt)}</td>
+                </tr>
+              ))}
+              {filteredStudents.length === 0 && (
+                <tr>
+                  <td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: 'var(--sp-6)' }}>
+                    {students.length ? 'No students match these filters.' : 'No student accounts are in the database yet.'}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-
-        {/* Footer info */}
-        <div
-          style={{
-            padding: '12px 16px',
-            borderTop: '1px solid var(--border-color)',
-            fontSize: '11px',
-            color: 'var(--text-tertiary)',
-            display: 'flex',
-            justifyContent: 'space-between',
-          }}
-        >
-          <span>Showing {filteredStudents.length} of {students.length} students</span>
-          <span>PrepWise Academic Database</span>
-        </div>
-      </div>
-
-      {/* ========================================================
-          View Student Details Modal
-          ======================================================== */}
-      {selectedStudent && (
-        <div className="modal-overlay" onClick={() => setSelectedStudent(null)}>
-          <div className="modal admin-modal-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-top">
-              <div className="modal-icon-badge">
-                <GraduationCap size={20} />
-              </div>
-              <div>
-                <h3 className="modal-title">{selectedStudent.name}</h3>
-                <span className="modal-sub">
-                  {selectedStudent.enrollmentId} · {selectedStudent.department}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => setSelectedStudent(null)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Quick Metrics Bar */}
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '8px',
-                padding: '12px',
-                background: 'var(--bg-hover)',
-                borderRadius: 'var(--radius-md)',
-                marginBottom: '16px',
-                textAlign: 'center',
-              }}
-            >
-              <div>
-                <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                  Status
-                </span>
-                <div style={{ fontWeight: '700', fontSize: '13px' }}>{selectedStudent.status}</div>
-              </div>
-              <div>
-                <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                  CGPA
-                </span>
-                <div style={{ fontWeight: '700', fontSize: '13px', color: 'var(--color-primary)' }}>
-                  {selectedStudent.cgpa}
-                </div>
-              </div>
-              <div>
-                <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                  Attendance
-                </span>
-                <div style={{ fontWeight: '700', fontSize: '13px' }}>
-                  {selectedStudent.attendanceRate}%
-                </div>
-              </div>
-              <div>
-                <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>
-                  Study Time
-                </span>
-                <div style={{ fontWeight: '700', fontSize: '13px' }}>
-                  {selectedStudent.studyHoursThisMonth || 35} hrs
-                </div>
-              </div>
-            </div>
-
-            {/* Details List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: 'var(--fs-xs)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Mail size={15} style={{ color: 'var(--text-tertiary)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Email:</span>
-                <strong>{selectedStudent.email}</strong>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Phone size={15} style={{ color: 'var(--text-tertiary)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Contact Phone:</span>
-                <strong>{selectedStudent.phone || 'Not recorded'}</strong>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Calendar size={15} style={{ color: 'var(--text-tertiary)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Registered Date:</span>
-                <strong>{selectedStudent.registrationDate}</strong>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Clock size={15} style={{ color: 'var(--text-tertiary)' }} />
-                <span style={{ color: 'var(--text-secondary)' }}>Current Term:</span>
-                <strong>{selectedStudent.semester}</strong>
-              </div>
-            </div>
-
-            {/* Enrolled Courses */}
-            <div style={{ marginTop: '16px' }}>
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  textTransform: 'uppercase',
-                  color: 'var(--text-tertiary)',
-                  display: 'block',
-                  marginBottom: '6px',
-                }}
-              >
-                Enrolled Academic Courses
-              </span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {selectedStudent.enrolledSubjects && selectedStudent.enrolledSubjects.length > 0 ? (
-                  selectedStudent.enrolledSubjects.map((subCode) => (
-                    <span
-                      key={subCode}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: 'var(--radius-sm)',
-                        background: 'var(--color-primary-light)',
-                        color: 'var(--color-primary)',
-                        fontSize: '11px',
-                        fontWeight: '600',
-                      }}
-                    >
-                      {subCode}
-                    </span>
-                  ))
-                ) : (
-                  <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                    Standard semester curriculum assigned.
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="modal-actions" style={{ marginTop: '20px' }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setSelectedStudent(null)}
-              >
-                Close Profile
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  const studentToEdit = selectedStudent;
-                  setSelectedStudent(null);
-                  handleOpenEdit(studentToEdit);
-                }}
-              >
-                <Edit2 size={14} />
-                <span>Edit Record</span>
-              </button>
-            </div>
-          </div>
+              )}
+            </tbody>
+          </table>
         </div>
       )}
-
-      {/* ========================================================
-          Add / Edit Student Modal Form
-          ======================================================== */}
-      {formModalOpen && (
-        <div className="modal-overlay" onClick={() => setFormModalOpen(false)}>
-          <div className="modal admin-modal-lg" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-top">
-              <div className="modal-icon-badge">
-                <Users size={20} />
-              </div>
-              <div>
-                <h3 className="modal-title">
-                  {editingStudentId ? 'Edit Student Record' : 'Enroll New Student'}
-                </h3>
-                <span className="modal-sub">
-                  Academic record will be synced to local institutional database
-                </span>
-              </div>
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ marginLeft: 'auto' }}
-                onClick={() => setFormModalOpen(false)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitForm} className="modal-form">
-              <div className="admin-form-grid-2">
-                {/* Full Name */}
-                <div className="form-group">
-                  <label className="form-label">Full Name *</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="e.g. Liam O'Connor"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  />
-                  {formErrors.name && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-coral)' }}>
-                      {formErrors.name}
-                    </span>
-                  )}
-                </div>
-
-                {/* Email Address */}
-                <div className="form-group">
-                  <label className="form-label">Institutional Email *</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    placeholder="student@prepwise.edu"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
-                  {formErrors.email && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-coral)' }}>
-                      {formErrors.email}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="admin-form-grid-2">
-                {/* Enrollment ID */}
-                <div className="form-group">
-                  <label className="form-label">Enrollment ID</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Leave empty for auto-generation (PW-2024-xxx)"
-                    value={formData.enrollmentId}
-                    onChange={(e) => setFormData({ ...formData, enrollmentId: e.target.value })}
-                  />
-                </div>
-
-                {/* Contact Phone */}
-                <div className="form-group">
-                  <label className="form-label">Contact Phone</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="+1 (555) 000-0000"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div className="admin-form-grid-2">
-                {/* Department */}
-                <div className="form-group">
-                  <label className="form-label">Academic Department</label>
-                  <select
-                    className="form-select"
-                    value={formData.department}
-                    onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-                  >
-                    <option value="Computer Science">Computer Science</option>
-                    <option value="Data Science">Data Science</option>
-                    <option value="Software Engineering">Software Engineering</option>
-                    <option value="Information Technology">Information Technology</option>
-                  </select>
-                </div>
-
-                {/* Semester */}
-                <div className="form-group">
-                  <label className="form-label">Current Semester</label>
-                  <select
-                    className="form-select"
-                    value={formData.semester}
-                    onChange={(e) => setFormData({ ...formData, semester: e.target.value })}
-                  >
-                    <option value="Semester 1">Semester 1</option>
-                    <option value="Semester 2">Semester 2</option>
-                    <option value="Semester 3">Semester 3</option>
-                    <option value="Semester 4">Semester 4</option>
-                    <option value="Semester 5">Semester 5</option>
-                    <option value="Semester 6">Semester 6</option>
-                    <option value="Semester 7">Semester 7</option>
-                    <option value="Semester 8">Semester 8</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="admin-form-grid-2">
-                {/* Academic Status */}
-                <div className="form-group">
-                  <label className="form-label">Academic Status</label>
-                  <select
-                    className="form-select"
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Probation">Academic Probation</option>
-                    <option value="Inactive">Inactive / Suspended</option>
-                  </select>
-                </div>
-
-                {/* Attendance Rate */}
-                <div className="form-group">
-                  <label className="form-label">Attendance Rate (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    className="form-input"
-                    value={formData.attendanceRate}
-                    onChange={(e) =>
-                      setFormData({ ...formData, attendanceRate: Number(e.target.value) })
-                    }
-                  />
-                  {formErrors.attendanceRate && (
-                    <span style={{ fontSize: '11px', color: 'var(--color-coral)' }}>
-                      {formErrors.attendanceRate}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* CGPA */}
-              <div className="form-group">
-                <label className="form-label">Current CGPA (0.00 - 4.00)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="4"
-                  className="form-input"
-                  value={formData.cgpa}
-                  onChange={(e) => setFormData({ ...formData, cgpa: Number(e.target.value) })}
-                />
-                {formErrors.cgpa && (
-                  <span style={{ fontSize: '11px', color: 'var(--color-coral)' }}>
-                    {formErrors.cgpa}
-                  </span>
-                )}
-              </div>
-
-              <div className="modal-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setFormModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  {editingStudentId ? 'Save Changes' : 'Enroll Student'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================
-          Delete Confirmation Modal
-          ======================================================== */}
-      <ConfirmModal
-        isOpen={Boolean(deleteTarget)}
-        title="Delete Student Record"
-        message={`Are you sure you want to permanently delete student "${deleteTarget?.name}" (${deleteTarget?.enrollmentId})? This will remove all associated grades and attendance records.`}
-        confirmLabel="Delete Student"
-        isDanger={true}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
+      <p style={{ color: 'var(--text-tertiary)', fontSize: '12px', marginTop: 'var(--sp-3)' }}>
+        Student accounts are created through student registration. Attendance, GPA, department, and enrollment IDs are not stored in the current database.
+      </p>
     </div>
   );
 }

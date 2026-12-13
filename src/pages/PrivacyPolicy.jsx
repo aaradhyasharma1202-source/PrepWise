@@ -36,23 +36,26 @@ export default function PrivacyPolicy() {
 
         <section className="legal-section">
           <h2>2. Information We Collect</h2>
-          <p>We collect only the data necessary to provide personalized study planning and progress tracking:</p>
+          <p>
+            We collect account details and academic information needed to provide study planning and class features:
+          </p>
           <ul>
             <li>
-              <strong>Account & Profile Credentials:</strong> When registering or logging in, we collect your full name,
-              verified academic email address, academic department, and enrollment semester.
+              <strong>Account Profile:</strong> Username, email address, full name, student grade or class, account role,
+              and a salted password hash. Teacher accounts are created by an administrator.
             </li>
             <li>
               <strong>Academic Data & Study Records:</strong> Subjects enrolled, syllabus topics, target exam dates,
-              study sessions, duration logs, Pomodoro timer metrics, and completion statuses.
+              study sessions, completion statuses, class memberships, teacher-created assignments, and assignment
+              completion status.
             </li>
             <li>
-              <strong>Authentication Tokens & Client Storage:</strong> If you connect via Supabase Authentication, secure
-              session tokens (JWT) are stored in your browser's local storage to maintain authenticated sessions.
+              <strong>Class Progress:</strong> Teachers can view profile details and study-progress summaries only for
+              students who join one of that teacher’s classes with its class code.
             </li>
             <li>
-              <strong>Technical Logs:</strong> Device type, browser user agent, IP address for security rate-limiting, and
-              diagnostic error logs.
+              <strong>Authentication Tokens & Client Storage:</strong> The web app stores a bearer token in browser
+              local storage to maintain the session. The Java backend keeps active tokens in memory.
             </li>
           </ul>
         </section>
@@ -63,26 +66,26 @@ export default function PrivacyPolicy() {
           <ul>
             <li>To generate personalized study schedules and calculate syllabus completion rates.</li>
             <li>To alert you to approaching exam deadlines and session milestones.</li>
-            <li>To enforce Role-Based Access Control (RBAC), ensuring students only view their own study materials.</li>
-            <li>To assist academic administrators in monitoring cohort-level academic performance and attendance trends.</li>
+            <li>To ensure students access their own study data and teachers see progress only for students in their classes.</li>
+            <li>To let teachers share assignments with the students who joined their classes.</li>
+            <li>To let administrators create and manage teacher accounts.</li>
           </ul>
         </section>
 
         <section className="legal-section">
-          <h2>4. Storage, Security & Row Level Security (RLS)</h2>
+          <h2>4. Storage & Security</h2>
           <p>
-            Data security is engineered into our architecture. PostgreSQL databases hosted via Supabase implement strict
-            Row Level Security (RLS) policies. Student records can only be read or written by the authenticated user owning
-            the specific user ID. All network transmissions are encrypted using standard Transport Layer Security (TLS 1.3).
+            Account and study records are stored in the MySQL database configured for the Java backend. API authorization
+            scopes student data to the account and class relationships. Local development uses HTTP; deploy the API behind
+            HTTPS before transmitting real student information over a network.
           </p>
         </section>
 
         <section className="legal-section">
           <h2>5. Cookies & Local Storage</h2>
           <p>
-            PrepWise does not use invasive advertising or third-party tracking cookies. We utilize browser local storage
-            solely to persist your theme preferences (light/dark mode), active study planner filters, and authenticated
-            session tokens.
+            PrepWise does not use advertising or third-party tracking cookies. Browser local storage contains theme
+            preferences, the Java backend session token, and local demo admin data.
           </p>
         </section>
 

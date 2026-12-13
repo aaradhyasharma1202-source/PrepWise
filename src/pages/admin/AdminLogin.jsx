@@ -6,19 +6,14 @@ import {
   Mail,
   ArrowRight,
   AlertCircle,
-  Info,
-  ShieldCheck,
   GraduationCap,
-  Database,
 } from 'lucide-react';
-import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
 import '../../styles/admin.css';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
-  const { isAdminAuthenticated, login: adminContextLogin } = useAdmin();
-  const { signIn: authSignIn, isConfigured, signOut } = useAuth();
+  const { isAdmin, signInAdmin } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,10 +22,10 @@ export default function AdminLogin() {
 
   // If already authenticated as admin, redirect to /admin
   useEffect(() => {
-    if (isAdminAuthenticated) {
+    if (isAdmin) {
       navigate('/admin', { replace: true });
     }
-  }, [isAdminAuthenticated, navigate]);
+  }, [isAdmin, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -38,48 +33,17 @@ export default function AdminLogin() {
     setIsLoading(true);
 
     try {
-      if (isConfigured) {
-        // Authenticate via real Supabase Auth
-        const res = await authSignIn({ email, password });
-        if (!res.success) {
-          setError(res.error || 'Invalid credentials.');
-          setIsLoading(false);
-          return;
-        }
-
-        // Check if user has the admin role
-        if (res.role !== 'admin') {
-          await signOut();
-          setError(
-            "Access Denied: This account does not possess administrator privileges. Your role is 'student'. Only accounts with the 'admin' role in the Supabase 'profiles' table are permitted."
-          );
-          setIsLoading(false);
-          return;
-        }
-
-        // Inform admin context
-        adminContextLogin(email, password);
+      const result = await signInAdmin({ username: email, password });
+      if (result.success) {
         navigate('/admin', { replace: true });
       } else {
-        // Offline / Demo fallback
-        const result = adminContextLogin(email, password);
-        if (result.success) {
-          navigate('/admin', { replace: true });
-        } else {
-          setError(result.error);
-        }
+        setError(result.error);
       }
     } catch (err) {
       setError(err.message || 'An error occurred during authentication.');
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const fillDemoCredentials = () => {
-    setEmail('admin@prepwise.edu');
-    setPassword('admin123');
-    setError('');
   };
 
   return (
@@ -95,65 +59,6 @@ export default function AdminLogin() {
             Academic Administration & Institutional Control Panel
           </p>
 
-          <div style={{ marginTop: '10px' }}>
-            {isConfigured ? (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-emerald-light)',
-                  color: 'var(--color-emerald)',
-                  border: '1px solid var(--color-emerald-border)',
-                }}
-              >
-                <Database size={12} />
-                Live Supabase Auth & RLS Guard Active
-              </span>
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: '600',
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-amber-light)',
-                  color: 'var(--color-amber)',
-                  border: '1px solid var(--color-amber-border)',
-                }}
-              >
-                <Database size={12} />
-                Offline / Demo Mode (Set .env for live Supabase)
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Demo Credentials Box */}
-        <div className="demo-credentials-box">
-          <div className="demo-credentials-top">
-            <span>
-              <ShieldCheck size={13} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
-              Admin Credentials {isConfigured ? '(Ensure role is set to admin in Supabase)' : 'Demo'}
-            </span>
-            <button
-              type="button"
-              className="demo-autofill-btn"
-              onClick={fillDemoCredentials}
-            >
-              Fill Credentials
-            </button>
-          </div>
-          <div className="demo-credentials-creds">
-            Email: <strong>admin@prepwise.edu</strong> | Password: <strong>admin123</strong>
-          </div>
         </div>
 
         {/* Error message */}
@@ -250,23 +155,16 @@ export default function AdminLogin() {
             }}
             disabled={isLoading}
           >
-            <span>{isLoading ? 'Authenticating with Supabase...' : 'Sign In to Admin Portal'}</span>
+            <span>{isLoading ? 'Signing in...' : 'Sign In to Admin Portal'}</span>
             <ArrowRight size={16} />
           </button>
         </form>
 
-        {/* Security / Backend Notice */}
-        <div className="admin-security-callout">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
-            <Info size={13} style={{ color: 'var(--color-primary)' }} />
-            <strong>Production Role Enforcement:</strong>
-          </div>
-          Public registration automatically assigns the <code>student</code> role. To provision an administrator,
-          run: <code>UPDATE profiles SET role = 'admin' WHERE email = 'your-email@prepwise.edu';</code> in your
-          Supabase SQL Editor. Row Level Security policies guarantee that students cannot perform administrative writes.
+        <div className="teacher-auth-links">
+          <Link to="/teacher/login">Teacher login</Link>
+          <Link to="/auth">Student login</Link>
         </div>
 
-        {/* Return to student dashboard link */}
         <div style={{ textAlign: 'center', marginTop: '20px' }}>
           <Link
             to="/"

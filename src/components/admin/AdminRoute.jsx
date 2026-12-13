@@ -1,11 +1,9 @@
 import { Navigate, Outlet } from 'react-router-dom';
-import { useAdmin } from '../../context/AdminContext';
 import { useAuth } from '../../context/AuthContext';
 import { Loader } from 'lucide-react';
 
 export default function AdminRoute() {
-  const { isAdminAuthenticated } = useAdmin();
-  const { isAdmin, loading, isConfigured } = useAuth();
+  const { isAdmin, loading } = useAuth();
 
   if (loading) {
     return (
@@ -27,13 +25,7 @@ export default function AdminRoute() {
     );
   }
 
-  // When live Supabase is configured, enforce role check
-  if (isConfigured && !isAdmin) {
-    return <Navigate to="/admin/login" replace />;
-  }
-
-  // When in offline/demo mode, check admin state
-  if (!isConfigured && !isAdminAuthenticated && !isAdmin) {
+  if (!isAdmin) {
     return <Navigate to="/admin/login" replace />;
   }
 

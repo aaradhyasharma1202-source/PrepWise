@@ -1,19 +1,20 @@
 import { useState, useEffect } from 'react';
 import { Plus, Search, Filter, BookOpen, Layers, CheckCircle2, ArrowUpDown } from 'lucide-react';
 import SubjectCard from '../components/SubjectCard';
-import { subjects as initialSubjects, getSubjectProgress } from '../data/data';
+import { getSubjectProgress } from '../data/data';
 import { useAuth } from '../context/AuthContext';
 import { studentService } from '../services/studentService';
 import { fireCelebration } from '../utils/confetti';
 
 export default function Subjects() {
   const { user: authUser } = useAuth();
-  const [subjectsList, setSubjectsList] = useState(initialSubjects);
+  const [subjectsList, setSubjectsList] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState('All');
   const [sortBy, setSortBy] = useState('examDate');
   const [showModal, setShowModal] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const [form, setForm] = useState({
     name: '',
@@ -34,7 +35,8 @@ export default function Subjects() {
           setSubjectsList(res.data);
         }
       } catch (err) {
-        console.warn('Could not load subjects from Supabase:', err);
+        console.error('Could not load subjects from the Java backend:', err);
+        if (mounted) setErrorMessage(err.message);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -52,6 +54,7 @@ export default function Subjects() {
   async function handleAddSubject(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.code.trim()) return;
+    setErrorMessage('');
 
     const daysOffset = parseInt(form.examDays, 10) || 20;
     const examDate = new Date();
@@ -71,12 +74,19 @@ export default function Subjects() {
       ],
     };
 
-    setSubjectsList((prev) => [...prev, newSubject]);
-    setForm({ name: '', fullName: '', code: '', difficulty: 'Medium', examDays: '21' });
-    setShowModal(false);
-    fireCelebration();
-
-    await studentService.createSubject(newSubject);
+    setLoading(true);
+    try {
+      const result = await studentService.createSubject(newSubject);
+      setSubjectsList((prev) => [...prev, result.data]);
+      setForm({ name: '', fullName: '', code: '', difficulty: 'Medium', examDays: '21' });
+      setShowModal(false);
+      fireCelebration();
+    } catch (err) {
+      console.error('Could not create subject in the Java backend:', err);
+      setErrorMessage(err.message);
+    } finally {
+      setLoading(false);
+    }
   }
 
   // Filter & Search
@@ -176,6 +186,11 @@ export default function Subjects() {
       </div>
 
       {/* Subject Grid */}
+      {errorMessage && (
+        <div role="alert" style={{ color: 'var(--color-coral)', marginBottom: '12px' }}>
+          {errorMessage}
+        </div>
+      )}
       {sortedSubjects.length > 0 ? (
         <div className="subject-grid">
           {sortedSubjects.map((subject) => (
@@ -217,6 +232,11 @@ export default function Subjects() {
             </div>
 
             <form className="modal-form" onSubmit={handleAddSubject}>
+              {errorMessage && (
+                <div role="alert" style={{ color: 'var(--color-coral)' }}>
+                  {errorMessage}
+                </div>
+              )}
               <div className="form-group">
                 <label className="form-label" htmlFor="subject-name">
                   Short Name / Abbreviation
@@ -307,8 +327,12 @@ export default function Subjects() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-glow">
-                  Create Subject
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-glow"
+                  disabled={loading}
+                >
+                  {loading ? 'Saving...' : 'Create Subject'}
                 </button>
               </div>
             </form>

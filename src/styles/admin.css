@@ -750,6 +750,19 @@
   border-color: var(--color-primary);
 }
 
+.admin-feedback {
+  padding: var(--sp-4);
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.admin-feedback.error {
+  color: var(--color-coral);
+  border-color: var(--color-coral);
+}
+
 .admin-table-container {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);

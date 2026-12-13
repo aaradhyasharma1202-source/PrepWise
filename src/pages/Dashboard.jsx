@@ -2,14 +2,9 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import StudyCard from '../components/StudyCard';
 import {
-  user as defaultUser,
-  subjects as defaultSubjects,
-  studySessions as defaultStudySessions,
-  weeklyStats,
   getGreeting,
   daysUntil,
   formatDateShort,
-  getOverallProgress,
 } from '../data/data';
 import { useAuth } from '../context/AuthContext';
 import { studentService } from '../services/studentService';
@@ -29,14 +24,16 @@ import { fireCelebration } from '../utils/confetti';
 
 export default function Dashboard({ onOpenTimer }) {
   const { user: authUser, profile } = useAuth();
-  const [sessions, setSessions] = useState(defaultStudySessions);
-  const [subjectsList, setSubjectsList] = useState(defaultSubjects);
+  const [sessions, setSessions] = useState([]);
+  const [subjectsList, setSubjectsList] = useState([]);
   const [sessionFilter, setSessionFilter] = useState('all'); // all, pending, completed
   const [quoteIdx, setQuoteIdx] = useState(0);
+  const [actionError, setActionError] = useState('');
 
-  const studentName = profile?.full_name || authUser?.name || authUser?.email?.split('@')[0] || defaultUser.name;
+  const studentName =
+    profile?.full_name || authUser?.name || authUser?.username || 'Student';
 
-  // Load sessions and subjects (from Supabase if authenticated, or localStorage demo cache)
+  // Load the student's sessions and subjects from the Java backend.
   useEffect(() => {
     let mounted = true;
     async function loadDashboardData() {
@@ -50,7 +47,8 @@ export default function Dashboard({ onOpenTimer }) {
           if (subRes.data) setSubjectsList(subRes.data);
         }
       } catch (err) {
-        console.warn('Dashboard data load error:', err);
+        console.error('Dashboard data load error:', err);
+        if (mounted) setActionError(err.message);
       }
     }
     loadDashboardData();
@@ -82,41 +80,71 @@ export default function Dashboard({ onOpenTimer }) {
     (a, b) => new Date(a.examDate) - new Date(b.examDate)
   )[0];
   const nearestExamDays = nearestExam ? daysUntil(nearestExam.examDate) : null;
-  const overallProgress = getOverallProgress();
+  const topicProgress = subjectsList.reduce(
+    (totals, subject) => {
+      for (const topic of subject.topics || []) {
+        totals.total += 1;
+        if (topic.status === 'completed') totals.progress += 1;
+        else if (topic.status === 'in-progress') totals.progress += 0.5;
+      }
+      return totals;
+    },
+    { total: 0, progress: 0 }
+  );
+  const overallProgress = topicProgress.total > 0
+    ? Math.round((topicProgress.progress / topicProgress.total) * 100)
+    : 0;
+  const weekStart = new Date();
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  weekStart.setHours(0, 0, 0, 0);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 7);
+  const completedThisWeek = sessions.filter((session) => {
+    const date = new Date(session.date);
+    return session.completed && date >= weekStart && date < weekEnd;
+  });
+  const weeklyHours = completedThisWeek.reduce(
+    (total, session) => total + (Number(session.duration) || 0) / 60,
+    0
+  );
+  const activeDaysThisWeek = new Set(
+    completedThisWeek.map((session) => new Date(session.date).toDateString())
+  ).size;
   const todayCount = todaySessions.length;
 
   async function handleToggleComplete(id) {
     const target = sessions.find((s) => s.id === id);
     if (!target) return;
 
-    setSessions((prev) =>
-      prev.map((s) => {
-        if (s.id === id) {
-          return { ...s, completed: !s.completed };
-        }
-        return s;
-      })
-    );
-
-    await studentService.toggleStudySession(id, target.completed);
+    try {
+      await studentService.toggleStudySession(id, target.completed);
+      setSessions((prev) =>
+        prev.map((session) => session.id === id
+          ? { ...session, completed: !target.completed }
+          : session)
+      );
+      setActionError('');
+    } catch (err) {
+      setActionError(err.message);
+    }
   }
 
-  function handleMarkAllDone() {
-    setSessions((prev) =>
-      prev.map((s) => {
-        const d = new Date(s.date);
-        const today = new Date();
-        if (
-          d.getFullYear() === today.getFullYear() &&
-          d.getMonth() === today.getMonth() &&
-          d.getDate() === today.getDate()
-        ) {
-          return { ...s, completed: true };
-        }
-        return s;
-      })
-    );
-    fireCelebration();
+  async function handleMarkAllDone() {
+    const pendingToday = todaySessions.filter((session) => !session.completed);
+    try {
+      await Promise.all(pendingToday.map((session) =>
+        studentService.toggleStudySession(session.id, false)
+      ));
+      setSessions((prev) =>
+        prev.map((session) => pendingToday.some((pending) => pending.id === session.id)
+          ? { ...session, completed: true }
+          : session)
+      );
+      setActionError('');
+      fireCelebration();
+    } catch (err) {
+      setActionError(err.message);
+    }
   }
 
   const nextQuote = () => {
@@ -130,6 +158,11 @@ export default function Dashboard({ onOpenTimer }) {
 
   return (
     <div className="dashboard-page animate-in">
+      {actionError && (
+        <div role="alert" style={{ color: 'var(--color-coral)', marginBottom: '12px' }}>
+          {actionError}
+        </div>
+      )}
       {/* Hero Welcome Banner */}
       <div className="dashboard-hero">
         <div className="hero-content">
@@ -205,10 +238,10 @@ export default function Dashboard({ onOpenTimer }) {
             <Clock size={20} />
           </div>
           <div className="stat-card-info">
-            <span className="stat-card-num">{weeklyStats.hoursStudied}h</span>
+            <span className="stat-card-num">{weeklyHours.toFixed(1)}h</span>
             <span className="stat-card-title">Studied This Week</span>
           </div>
-          <span className="stat-card-trend">+2.5h from last week</span>
+          <span className="stat-card-trend">{activeDaysThisWeek} active days this week</span>
         </div>
 
         <div className="stat-card stat-emerald">
@@ -232,10 +265,10 @@ export default function Dashboard({ onOpenTimer }) {
             <Flame size={20} />
           </div>
           <div className="stat-card-info">
-            <span className="stat-card-num">4 Days</span>
-            <span className="stat-card-title">Study Streak</span>
+            <span className="stat-card-num">{activeDaysThisWeek} Days</span>
+            <span className="stat-card-title">Active This Week</span>
           </div>
-          <span className="stat-card-trend">Active Study Streak</span>
+          <span className="stat-card-trend">Completed sessions</span>
         </div>
       </div>
 

@@ -4,27 +4,26 @@ import {
   GraduationCap,
   Mail,
   Lock,
-  User,
   ArrowRight,
   BookOpen,
   AlertCircle,
   CheckCircle2,
   Database,
   Shield,
-  KeyRound,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function StudentAuth() {
   const navigate = useNavigate();
-  const { signIn, signUp, resetPassword, isConfigured, isAuthenticated } = useAuth();
+  const { signIn, signUp, resetPassword } = useAuth();
 
   const [mode, setMode] = useState('login'); // 'login' | 'register' | 'forgot'
+  const [identifier, setIdentifier] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [department, setDepartment] = useState('Computer Science');
-  const [semester, setSemester] = useState('Semester 4');
+  const [studentGrade, setStudentGrade] = useState('');
+  const [password, setPassword] = useState('');
 
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -32,8 +31,8 @@ export default function StudentAuth() {
 
   // If already authenticated and not trying to switch, allow user to continue
   const handleQuickDemo = () => {
-    setEmail('arsh.sharma@prepwise.edu');
-    setPassword('student123');
+    setIdentifier('demo');
+    setPassword('study123');
     setError('');
   };
 
@@ -45,46 +44,37 @@ export default function StudentAuth() {
 
     try {
       if (mode === 'login') {
-        const res = await signIn({ email, password });
+        const res = await signIn({ username: identifier, password });
         if (!res.success) {
           setError(res.error || 'Failed to sign in. Please verify your credentials.');
         } else {
-          navigate(res.role === 'admin' ? '/admin' : '/', { replace: true });
+          navigate('/', { replace: true });
         }
       } else if (mode === 'register') {
-        if (!fullName.trim()) {
-          setError('Please provide your full name');
-          setLoading(false);
-          return;
-        }
-        if (password.length < 6) {
-          setError('Password must be at least 6 characters');
+        if (password.length < 8) {
+          setError('Password must be at least 8 characters');
           setLoading(false);
           return;
         }
 
         const res = await signUp({
+          username,
           email,
-          password,
           fullName,
-          department,
-          semester,
+          studentGrade,
+          password,
         });
 
         if (!res.success) {
           setError(res.error || 'Registration failed');
         } else {
-          setSuccessMsg(
-            isConfigured
-              ? 'Registration complete! Check your email if email confirmation is enabled, or sign in now.'
-              : 'Demo account registered successfully!'
-          );
+          setSuccessMsg('Account created in the Java backend.');
           setTimeout(() => {
             navigate('/', { replace: true });
           }, 800);
         }
       } else if (mode === 'forgot') {
-        const res = await resetPassword(email);
+        const res = await resetPassword(identifier);
         if (!res.success) {
           setError(res.error || 'Could not send reset link');
         } else {
@@ -109,49 +99,28 @@ export default function StudentAuth() {
           <h1 className="admin-auth-title">PrepWise Student Portal</h1>
           <p className="admin-auth-sub">
             {mode === 'login' && 'Sign in to access your personal academic workspace'}
-            {mode === 'register' && 'Create your verified student account'}
+            {mode === 'register' && 'Create your student account'}
             {mode === 'forgot' && 'Reset your academic account password'}
           </p>
 
-          {/* Connection Status Pill */}
           <div style={{ marginTop: '10px' }}>
-            {isConfigured ? (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: '700',
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-emerald-light)',
-                  color: 'var(--color-emerald)',
-                  border: '1px solid var(--color-emerald-border)',
-                }}
-              >
-                <Database size={12} />
-                Live Supabase PostgreSQL Connected
-              </span>
-            ) : (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: '600',
-                  padding: '3px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-amber-light)',
-                  color: 'var(--color-amber)',
-                  border: '1px solid var(--color-amber-border)',
-                }}
-              >
-                <Database size={12} />
-                Offline / Demo Mode (Set .env for live Supabase)
-              </span>
-            )}
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '11px',
+                fontWeight: '700',
+                padding: '3px 10px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--color-emerald-light)',
+                color: 'var(--color-emerald)',
+                border: '1px solid var(--color-emerald-border)',
+              }}
+            >
+              <Database size={12} />
+              Java backend · MySQL
+            </span>
           </div>
         </div>
 
@@ -202,7 +171,7 @@ export default function StudentAuth() {
         </div>
 
         {/* Quick Demo Helper (for convenience) */}
-        {mode === 'login' && !isConfigured && (
+        {mode === 'login' && (
           <div className="demo-credentials-box" style={{ marginBottom: '14px' }}>
             <div className="demo-credentials-top">
               <span>
@@ -214,7 +183,7 @@ export default function StudentAuth() {
               </button>
             </div>
             <div className="demo-credentials-creds">
-              arsh.sharma@prepwise.edu | student123
+              demo | study123
             </div>
           </div>
         )}
@@ -263,43 +232,22 @@ export default function StudentAuth() {
 
         {/* Main Form */}
         <form onSubmit={handleSubmit} className="modal-form">
-          {mode === 'register' && (
-            <div className="form-group">
-              <label className="form-label">Full Name *</label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  type="text"
-                  className="form-input"
-                  style={{ paddingLeft: '34px' }}
-                  placeholder="e.g. Arsh Sharma"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required
-                />
-                <User
-                  size={16}
-                  style={{
-                    position: 'absolute',
-                    left: '10px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    color: 'var(--text-tertiary)',
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
           <div className="form-group">
-            <label className="form-label">Email Address *</label>
+            <label className="form-label">
+              {mode === 'register' ? 'Username *' : mode === 'forgot' ? 'Email *' : 'Username or Email *'}
+            </label>
             <div style={{ position: 'relative' }}>
               <input
-                type="email"
+                type={mode === 'forgot' ? 'email' : 'text'}
                 className="form-input"
                 style={{ paddingLeft: '34px' }}
-                placeholder="student@prepwise.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                placeholder={mode === 'register' ? 'Choose a username' : 'your username or email'}
+                value={mode === 'register' ? username : identifier}
+                onChange={(e) => (
+                  mode === 'register'
+                    ? setUsername(e.target.value)
+                    : setIdentifier(e.target.value)
+                )}
                 required
               />
               <Mail
@@ -314,6 +262,47 @@ export default function StudentAuth() {
               />
             </div>
           </div>
+
+          {mode === 'register' && (
+            <>
+              <div className="form-group">
+                <label className="form-label">Full name *</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Your full name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  maxLength={120}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Email address *</label>
+                <input
+                  type="email"
+                  className="form-input"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={254}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Student grade or class *</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Grade 10 or Year 2"
+                  value={studentGrade}
+                  onChange={(e) => setStudentGrade(e.target.value)}
+                  maxLength={80}
+                  required
+                />
+              </div>
+            </>
+          )}
 
           {mode !== 'forgot' && (
             <div className="form-group">
@@ -360,40 +349,6 @@ export default function StudentAuth() {
                     color: 'var(--text-tertiary)',
                   }}
                 />
-              </div>
-            </div>
-          )}
-
-          {mode === 'register' && (
-            <div className="admin-form-grid-2">
-              <div className="form-group">
-                <label className="form-label">Department</label>
-                <select
-                  className="form-select"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                >
-                  <option value="Computer Science">Computer Science</option>
-                  <option value="Data Science">Data Science</option>
-                  <option value="Software Engineering">Software Engineering</option>
-                  <option value="Information Technology">Information Technology</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Semester</label>
-                <select
-                  className="form-select"
-                  value={semester}
-                  onChange={(e) => setSemester(e.target.value)}
-                >
-                  <option value="Semester 1">Semester 1</option>
-                  <option value="Semester 2">Semester 2</option>
-                  <option value="Semester 3">Semester 3</option>
-                  <option value="Semester 4">Semester 4</option>
-                  <option value="Semester 5">Semester 5</option>
-                  <option value="Semester 6">Semester 6</option>
-                </select>
               </div>
             </div>
           )}
@@ -450,11 +405,20 @@ export default function StudentAuth() {
             }}
           >
             <Shield size={14} style={{ color: 'var(--color-primary)' }} />
-            <span>Staff & Admin Sign In</span>
+            <span>Admin Login</span>
           </Link>
-
-          <Link to="/" style={{ color: 'var(--color-primary)', fontWeight: '600' }}>
-            Continue as Guest
+          <Link
+            to="/teacher/login"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              color: 'var(--text-secondary)',
+              fontWeight: '600',
+            }}
+          >
+            <GraduationCap size={14} style={{ color: 'var(--color-primary)' }} />
+            <span>Teacher Login</span>
           </Link>
         </div>
 

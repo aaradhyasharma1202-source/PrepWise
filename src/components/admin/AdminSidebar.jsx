@@ -2,6 +2,7 @@ import { NavLink, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
+  UserPlus,
   BookOpen,
   BarChart3,
   ChevronLeft,
@@ -9,7 +10,6 @@ import {
   Shield,
   GraduationCap,
   LogOut,
-  RefreshCw,
 } from 'lucide-react';
 import { useAdmin } from '../../context/AdminContext';
 
@@ -19,15 +19,15 @@ export default function AdminSidebar({
   isMobileOpen,
   closeMobile,
 }) {
-  const { students, logout, resetToDefaultData } = useAdmin();
+  const { logout } = useAdmin();
 
   const navLinks = [
     { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+    { to: '/admin/teachers', label: 'Teachers', icon: UserPlus },
     {
       to: '/admin/students',
       label: 'Students',
       icon: Users,
-      badge: students.length,
     },
     { to: '/admin/academic', label: 'Academic Mgmt', icon: BookOpen },
     { to: '/admin/analytics', label: 'Analytics & Reports', icon: BarChart3 },
@@ -87,29 +87,8 @@ export default function AdminSidebar({
             >
               <item.icon size={19} style={{ flexShrink: 0 }} />
               <span>{item.label}</span>
-              {item.badge !== undefined && (
-                <span className="admin-nav-badge">{item.badge}</span>
-              )}
             </NavLink>
           ))}
-
-          <div className="admin-nav-section-title" style={{ marginTop: '16px' }}>
-            System Tools
-          </div>
-
-          <button
-            className="admin-nav-item"
-            style={{ width: '100%', textAlign: 'left', border: '1px solid var(--border-color)', background: 'var(--bg-surface)' }}
-            onClick={() => {
-              if (window.confirm('Reset all demo data back to default initial state?')) {
-                resetToDefaultData();
-              }
-            }}
-            title={isCollapsed ? 'Reset Demo Data' : undefined}
-          >
-            <RefreshCw size={18} style={{ flexShrink: 0 }} />
-            <span>Reset Demo Data</span>
-          </button>
         </nav>
 
         {/* Sidebar Footer */}
