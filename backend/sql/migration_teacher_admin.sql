@@ -1,5 +1,3 @@
-USE prepwise;
-
 ALTER TABLE users
     ADD COLUMN email VARCHAR(254) NULL,
     ADD COLUMN full_name VARCHAR(120) NOT NULL DEFAULT '',

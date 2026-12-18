@@ -11,13 +11,21 @@ the JDK HTTP server; no Express or JavaScript backend runtime is used.
 
 ## Setup
 
-1. Create a fresh database by running `sql/schema.sql` in MySQL Workbench. If you already
-   installed the earlier PrepWise schema, run `sql/migration_teacher_admin.sql` once instead.
-2. Set `db.url`, `db.user`, and `db.password` in `config.properties`.
-3. Before the first admin login, replace the placeholders in `sql/create_first_admin.sql` and
+1. Copy the repository's `.env.example` to `.env`. For Aiven, set `DB_URL` to
+   `jdbc:mysql://<host>:<port>/defaultdb?sslMode=REQUIRED`, and set `DB_USER` and
+   `DB_PASSWORD` from the Aiven service connection details. Keep backend values server-side;
+   never prefix them with `VITE_`. Local `config.properties` remains a fallback.
+2. Select the target database in your MySQL client first (`defaultdb` on Aiven; create and select
+   `prepwise` for a local MySQL setup). Run `sql/schema.sql` against it. If you already installed
+   the earlier PrepWise schema, run `sql/migration_teacher_admin.sql` once instead.
+3. To load the sample records, run `sql/seed_demo_data.sql` against that same selected database.
+   It is safe to rerun,
+   but creates public demo accounts with the password `study123`; use a separate staging database
+   and do not leave these accounts enabled in production.
+4. Before the first admin login, replace the placeholders in `sql/create_first_admin.sql` and
    execute it in Workbench. Do not save the file with your password in it. The script stores a
    salted password hash in MySQL.
-4. Start the API from the `backend` folder:
+5. Start the API from the `backend` folder:
 
    ```powershell
    powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
@@ -25,16 +33,19 @@ the JDK HTTP server; no Express or JavaScript backend runtime is used.
 
    The API listens on `http://localhost:8080` on the local machine. Pass a port after the script
    path to use a different port.
-5. In another terminal, start the React frontend from the repository root:
+6. In another terminal, start the React frontend from the repository root:
 
    ```powershell
    npm run dev
    ```
 
-   Vite proxies `/api` requests to `http://localhost:8080`.    For production, put the Java API behind an HTTPS reverse proxy and set `VITE_API_BASE_URL` to
-   the API base URL before building the frontend.
+   Vite proxies `/api` requests to `http://localhost:8080`. Vercel hosts the frontend, not this
+   Java API, so deploy the backend separately with `DB_URL`, `DB_USER`, `DB_PASSWORD`, and `PORT`
+   configured in that host's environment settings. Set `VITE_API_BASE_URL` in Vercel to the
+   backend's HTTPS URL ending in `/api`, then redeploy the frontend. The backend host must be
+   allowed to connect to your Aiven service.
 
-6. To run the Java tests:
+7. To run the Java tests:
 
    ```powershell
    .\test.ps1
@@ -44,6 +55,11 @@ The schema creates a demo student account: username `demo`, password `study123`.
 local practice only. Students can register themselves; admins create teacher accounts from the
 admin portal. Teachers sign in at `/teacher/login`, create classes, and share join codes with
 students.
+
+To populate a complete related sample dataset across the student and classroom tables, run
+`sql/seed_demo_data.sql` after creating the schema. It adds a demo teacher and student (both use
+`study123`), linked Biology subjects, topics, study sessions, a class enrollment, an assignment,
+and its completion. The script can be run again without duplicating these sample records.
 
 ## API
 

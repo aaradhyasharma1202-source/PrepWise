@@ -12,7 +12,12 @@ import java.util.concurrent.CountDownLatch;
  */
 public class Main {
     public static void main(String[] args) {
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
+        String configuredPort = System.getenv("PORT");
+        int port = args.length > 0
+                ? Integer.parseInt(args[0])
+                : configuredPort == null || configuredPort.isBlank()
+                        ? 8080
+                        : Integer.parseInt(configuredPort);
         try {
             try (Connection ignored = DBConnection.getConnection()) {
                 // Verify the database is available before accepting API requests.

@@ -1,11 +1,9 @@
-USE prepwise;
-
 -- Replace each placeholder in Workbench before executing; do not save credentials.
-SET @teacher_username = 'replace_with_admin_username';
-SET @teacher_email = 'replace_with_admin_email';
-SET @teacher_full_name = 'replace_with_admin_name';
-SET @teacher_password = 'replace_with_a_strong_password';
-SET @teacher_salt = LOWER(HEX(RANDOM_BYTES(16)));
+SET @admin_username = 'replace_with_admin_username';
+SET @admin_email = 'replace_with_admin_email';
+SET @admin_full_name = 'replace_with_admin_name';
+SET @admin_password = 'replace_with_a_strong_password';
+SET @admin_salt = LOWER(HEX(RANDOM_BYTES(16)));
 
 INSERT INTO users (
     username,
@@ -16,10 +14,10 @@ INSERT INTO users (
     password_salt
 )
 VALUES (
-    @teacher_username,
-    @teacher_email,
-    @teacher_full_name,
-    'teacher',
-    LOWER(SHA2(CONCAT(@teacher_salt, @teacher_password), 256)),
-    @teacher_salt
+    @admin_username,
+    @admin_email,
+    @admin_full_name,
+    'admin',
+    LOWER(SHA2(CONCAT(@admin_salt, @admin_password), 256)),
+    @admin_salt
 );
