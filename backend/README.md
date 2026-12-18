@@ -51,6 +51,17 @@ the JDK HTTP server; no Express or JavaScript backend runtime is used.
    .\test.ps1
    ```
 
+## Render Deployment
+
+Create a Docker Web Service using the repository root and `Dockerfile`. Leave the Docker Command
+empty to use the image's start command, which runs
+`java -cp build/classes:lib/mysql-connector-j-8.4.0.jar:lib/gson-2.11.0.jar prepwise.Main`.
+Set `DB_URL`, `DB_USER`, and `DB_PASSWORD` in Render's environment settings. Render supplies `PORT`;
+do not commit `.env` or `config.properties`.
+
+After the backend is deployed, set `VITE_API_BASE_URL` in the Vercel project to the backend's
+HTTPS URL ending in `/api`, then redeploy the frontend.
+
 The schema creates a demo student account: username `demo`, password `study123`. This account is for
 local practice only. Students can register themselves; admins create teacher accounts from the
 admin portal. Teachers sign in at `/teacher/login`, create classes, and share join codes with

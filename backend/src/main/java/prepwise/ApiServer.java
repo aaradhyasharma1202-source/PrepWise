@@ -19,7 +19,6 @@ import prepwise.model.User;
 import prepwise.service.AuthService;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -65,8 +64,7 @@ public final class ApiServer {
     }
 
     public void start() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(
-                InetAddress.getByName("127.0.0.1"), port), 0);
+        server = HttpServer.create(new InetSocketAddress(port), 0);
         server.createContext("/api", this::handleRequest);
         executor = Executors.newFixedThreadPool(
                 Math.max(4, Runtime.getRuntime().availableProcessors()));
